@@ -7,15 +7,16 @@
 --  Rodar depois de 01_schema.sql e dos seeds de usuarios e demandas.
 --
 --  As demandas sao encontradas pelo TITULO e os usuarios pelo EMAIL, entao o script nao depende dos ids gerados pelo banco nos outros seeds.
---  As datas sao relativas ao momento da execucao (SYSTIMESTAMP - N horas), como no datas.ts, para cada comentario ficar depois da criacao da sua demanda, qualquer que seja o dia em que o banco for criado.
+--  As datas sao relativas ao momento da execucao (NOW() - INTERVAL N HOUR), como no datas.ts, para cada comentario ficar depois da criacao da sua demanda, qualquer que seja o dia em que o banco for criado.
 -- =====================================================================
 
+SET NAMES utf8mb4;
 
 -- Demanda "Corrigir erro no cálculo de frete" (criada ha 2 dias)
 INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO, DATA_HORA)
 SELECT d.ID_DEMANDA, u.ID_USUARIO,
        'Priorizar esta correção, pois vários clientes foram afetados.',
-       SYSTIMESTAMP - NUMTODSINTERVAL(40, 'HOUR')
+       NOW() - INTERVAL 40 HOUR
   FROM DEMANDA d, USUARIO u
  WHERE d.TITULO = 'Corrigir erro no cálculo de frete'
    AND u.EMAIL  = 'carlos.souza@sistema.com';
@@ -23,7 +24,7 @@ SELECT d.ID_DEMANDA, u.ID_USUARIO,
 INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO, DATA_HORA)
 SELECT d.ID_DEMANDA, u.ID_USUARIO,
        'Causa identificada: o CEP não está sendo validado antes do cálculo do frete.',
-       SYSTIMESTAMP - NUMTODSINTERVAL(20, 'HOUR')
+       NOW() - INTERVAL 20 HOUR
   FROM DEMANDA d, USUARIO u
  WHERE d.TITULO = 'Corrigir erro no cálculo de frete'
    AND u.EMAIL  = 'pedro.alves@sistema.com';
@@ -32,7 +33,7 @@ SELECT d.ID_DEMANDA, u.ID_USUARIO,
 INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO, DATA_HORA)
 SELECT d.ID_DEMANDA, u.ID_USUARIO,
        'Vou levantar quais telas têm texto desatualizado antes de começar a reescrever.',
-       SYSTIMESTAMP - NUMTODSINTERVAL(6, 'HOUR')
+       NOW() - INTERVAL 6 HOUR
   FROM DEMANDA d, USUARIO u
  WHERE d.TITULO = 'Revisar textos de ajuda da tela de login'
    AND u.EMAIL  = 'rafael.costa@sistema.com';
@@ -41,7 +42,7 @@ SELECT d.ID_DEMANDA, u.ID_USUARIO,
 INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO, DATA_HORA)
 SELECT d.ID_DEMANDA, u.ID_USUARIO,
        'Importante ter esse monitoramento ativo antes da próxima janela de manutenção dos servidores.',
-       SYSTIMESTAMP - NUMTODSINTERVAL(96, 'HOUR')
+       NOW() - INTERVAL 96 HOUR
   FROM DEMANDA d, USUARIO u
  WHERE d.TITULO = 'Configurar monitoramento das métricas dos novos servidores'
    AND u.EMAIL  = 'mariana.ribeiro@sistema.com';
@@ -50,7 +51,7 @@ SELECT d.ID_DEMANDA, u.ID_USUARIO,
 INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO, DATA_HORA)
 SELECT d.ID_DEMANDA, u.ID_USUARIO,
        'Migração atrasada por indisponibilidade da janela de manutenção.',
-       SYSTIMESTAMP - NUMTODSINTERVAL(48, 'HOUR')
+       NOW() - INTERVAL 48 HOUR
   FROM DEMANDA d, USUARIO u
  WHERE d.TITULO = 'Migrar banco de dados de produção para o novo provedor de nuvem'
    AND u.EMAIL  = 'mariana.ribeiro@sistema.com';
@@ -59,7 +60,7 @@ SELECT d.ID_DEMANDA, u.ID_USUARIO,
 INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO, DATA_HORA)
 SELECT d.ID_DEMANDA, u.ID_USUARIO,
        'Correção validada em testes, aguardando aprovação final.',
-       SYSTIMESTAMP - NUMTODSINTERVAL(24, 'HOUR')
+       NOW() - INTERVAL 24 HOUR
   FROM DEMANDA d, USUARIO u
  WHERE d.TITULO = 'Erro ao gerar nota fiscal duplicada no checkout'
    AND u.EMAIL  = 'carlos.souza@sistema.com';
@@ -68,7 +69,7 @@ SELECT d.ID_DEMANDA, u.ID_USUARIO,
 INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO, DATA_HORA)
 SELECT d.ID_DEMANDA, u.ID_USUARIO,
        'Tratar com urgência máxima e avisar a equipe de segurança.',
-       SYSTIMESTAMP - NUMTODSINTERVAL(696, 'HOUR')
+       NOW() - INTERVAL 696 HOUR
   FROM DEMANDA d, USUARIO u
  WHERE d.TITULO = 'Corrigir falha de segurança no upload de anexos do portal'
    AND u.EMAIL  = 'ana.lima@sistema.com';
@@ -76,7 +77,7 @@ SELECT d.ID_DEMANDA, u.ID_USUARIO,
 INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO, DATA_HORA)
 SELECT d.ID_DEMANDA, u.ID_USUARIO,
        'Já estou restringindo as extensões permitidas.',
-       SYSTIMESTAMP - NUMTODSINTERVAL(600, 'HOUR')
+       NOW() - INTERVAL 600 HOUR
   FROM DEMANDA d, USUARIO u
  WHERE d.TITULO = 'Corrigir falha de segurança no upload de anexos do portal'
    AND u.EMAIL  = 'pedro.alves@sistema.com';

@@ -23,7 +23,7 @@ Tela: Dashboard
 
     <nav class="container d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div class="d-flex gap-2">
-            <a href="formulario-demanda.html" class="btn btn-success rounded-pill fw-bold">Nova Demanda</a>
+            <a href="formulario-demanda.html" id="btnNovaDemanda" class="btn btn-success rounded-pill fw-bold" hidden>Nova Demanda</a>
             <a href="listagem-demandas.html" class="btn btn-secondary rounded-pill fw-bold">Listagem de Demandas</a>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -36,7 +36,7 @@ Tela: Dashboard
         <!-- Alerta de erro da API (exibido na tela caso a requisição falhe) -->
         <div id="erroApi" class="alert alert-danger d-none" role="alert"></div>
 
-        <!-- Seção: Formulário e Busca (Validação Reunião 3 + filtro rápido nos cards) -->
+        <!-- Seção: Formulário e Busca -->
         <section id="formulario" class="mb-5">
             <form id="formBusca" class="row align-items-end">
                 <div class="col-12 col-md-8 mb-3">

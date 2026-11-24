@@ -3,7 +3,6 @@
     Tela: Cadastro/Edição de Demanda
 */
 
-
 const campoTitulo = document.getElementById("titulo");
 const erroTitulo = document.getElementById("erro-titulo");
 
@@ -30,12 +29,12 @@ const erroPrazo = document.getElementById("erro-prazo");
 
 const modoToggle = document.getElementById("modo-toggle");
 const botaoSalvar = document.getElementById("btn-salvar");
+const botaoCancelar = document.getElementById("btn-cancelar");
 const tituloPagina = document.getElementById("tituloPagina");
 const campoDataCriacaoReal = document.getElementById("dataCriacaoReal");
 const campoDataAtualizacaoReal = document.getElementById("dataAtualizacaoReal");
 
 const formulario = document.querySelector(".form-demanda");
-
 
 function mostrarErro(elementoErro, mensagem) {
     elementoErro.textContent = mensagem;
@@ -44,7 +43,6 @@ function mostrarErro(elementoErro, mensagem) {
 function limparErro(elementoErro) {
     elementoErro.textContent = "";
 }
-
 
 function validarTitulo(valor) {
     return valor.trim() !== "";
@@ -64,50 +62,31 @@ function validarPrioridade(valor) {
     return prioridadesValidas.includes(valor);
 }
 
-function validarStatus(statusAtual, novoStatus) {
-    const transicoesValidas = {
-        aberta: ["em_andamento", "cancelada"],
-        em_andamento: ["em_revisao", "cancelada"],
-        em_revisao: ["concluida", "em_andamento", "cancelada"],
-        concluida: [],
-        cancelada: []
-    };
-
-    const opcoesPermitidas = transicoesValidas[statusAtual] || [];
-    return opcoesPermitidas.includes(novoStatus);
-}
-
 function validarProjeto(valor) {
     return valor !== "";
 }
 
 function validarResponsavel(valor) {
-    // "" (nada selecionado) e "nao_atribuido" são válidos (responsável é opcional);
-    // qualquer outro valor precisa ser um id numérico real, vindo do carregarListasReais()
     if (valor === "" || valor === "nao_atribuido") {
         return true;
     }
-
     return /^\d+$/.test(valor);
 }
 
+// Prazo é opcional pelo Documento de Visão (item 2.2.5)
 function validarPrazo(valor) {
-    return valor !== "";
-}
-
-function ehFeriado(valor) {
-    const feriadosSimulados = ["2026-09-07", "2026-11-15", "2026-12-25"];
-    return feriadosSimulados.includes(valor);
+    if (valor === "") return true;
+    return /^\d{4}-\d{2}-\d{2}$/.test(valor);
 }
 
 function ehDataPassada(valor) {
+    if (!valor) return false;
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
 
     const dataPrazo = new Date(`${valor}T00:00:00`);
     return dataPrazo < hoje;
 }
-
 
 campoTitulo.addEventListener("input", function () {
     if (validarTitulo(campoTitulo.value)) {
@@ -134,59 +113,43 @@ campoTipo.addEventListener("change", function () {
 });
 
 campoPrioridade.addEventListener("change", function () {
-    if(validarPrioridade(campoPrioridade.value)) {
+    if (validarPrioridade(campoPrioridade.value)) {
         limparErro(erroPrioridade);
     } else {
-        mostrarErro(erroPrioridade, "Selecione uma prioridade válida");
+        mostrarErro(erroPrioridade, "Selecione uma prioridade válida.");
     }
 });
 
 campoProjeto.addEventListener("change", function () {
-    if(validarProjeto(campoProjeto.value)) {
+    if (validarProjeto(campoProjeto.value)) {
         limparErro(erroProjeto);
     } else {
-        mostrarErro(erroProjeto, "Selecione um projeto");
+        mostrarErro(erroProjeto, "Selecione um projeto.");
     }
 });
 
 campoResponsavel.addEventListener("change", function () {
-    if(validarResponsavel(campoResponsavel.value)) {
+    if (validarResponsavel(campoResponsavel.value)) {
         limparErro(erroResponsavel);
     } else {
-        mostrarErro(erroResponsavel, "Responsável inválido");
-    }
-});
-
-campoStatus.addEventListener("change", function () {
-    const statusAtual = campoStatus.dataset.statusAtual;
-
-    if (validarStatus(statusAtual, campoStatus.value)) {
-        limparErro(erroStatus);
-    } else {
-        mostrarErro(erroStatus, "Essa transição de status não é permitida.");
+        mostrarErro(erroResponsavel, "Responsável inválido.");
     }
 });
 
 campoPrazo.addEventListener("input", function () {
     if (!validarPrazo(campoPrazo.value)) {
-        mostrarErro(erroPrazo, "O prazo de finalização é obrigatório.");
-    } else if (ehFeriado(campoPrazo.value)) {
-        mostrarErro(erroPrazo, "⚠ Esta data coincide com um feriado nacional. Escolha outra data.");
-    } else if (ehDataPassada(campoPrazo.value)){
-        mostrarErro(erroPrazo, "⚠ Esta é uma data passada. Escolha outra data.");
+        mostrarErro(erroPrazo, "Data inválida.");
+    } else if (ehDataPassada(campoPrazo.value)) {
+        mostrarErro(erroPrazo, "Esta é uma data passada. Escolha outra data.");
     } else {
         limparErro(erroPrazo);
     }
 });
 
 function formularioValido() {
-    // na edição, quem não pode reatribuir (ver podeGerenciarAtribuicao) vê prioridade/
-    // responsável/prazo desabilitados com o valor real que já existia - então não faz
-    // sentido validar "data passada" nesses campos, já que o usuário nem pode mudá-los
-    // (uma demanda antiga pode legitimamente ter um prazo que já passou).
     const prazoEditavel = !campoPrazo.disabled;
 
-    const camposBaseValidos =
+    return (
         validarTitulo(campoTitulo.value) &&
         validarDescricao(campoDescricao.value) &&
         validarTipo(campoTipo.value) &&
@@ -195,16 +158,9 @@ function formularioValido() {
         validarResponsavel(campoResponsavel.value) &&
         (!prazoEditavel || (
             validarPrazo(campoPrazo.value) &&
-            !ehFeriado(campoPrazo.value) &&
             !ehDataPassada(campoPrazo.value)
-        ));
-
-    if (!modoToggle.checked) {
-        return camposBaseValidos;
-    }
-
-    const statusAtual = campoStatus.dataset.statusAtual;
-    return camposBaseValidos && validarStatus(statusAtual, campoStatus.value);
+        ))
+    );
 }
 
 function atualizarBotaoSalvar() {
@@ -217,17 +173,13 @@ modoToggle.addEventListener("change", atualizarBotaoSalvar);
 
 atualizarBotaoSalvar();
 
-
 // =====================================================================
-// Integração com a API (Reunião 5). O que está acima é a validação
-// visual da Reunião 2/3; a partir daqui é o envio de verdade pro backend.
+// Integração com a API
 // =====================================================================
 
 const API_URL = "http://localhost:3000";
 const mensagemServidor = document.getElementById("mensagem-servidor");
 
-// os <option> do html usam códigos simples (reunião 2); o banco guarda os nomes
-// completos com acento, então a tradução acontece só na hora de enviar.
 const MAPA_TIPO = {
     tarefa: "Tarefa",
     bug: "Defeito",
@@ -242,13 +194,16 @@ const MAPA_PRIORIDADE = {
     baixa: "Baixa"
 };
 
-// mapas inversos: usados só na edição, pra converter o que vem do banco (nome
-// com acento) de volta pro código do <option> quando a tela carrega os dados existentes.
 const MAPA_TIPO_REVERSO = Object.fromEntries(Object.entries(MAPA_TIPO).map(([k, v]) => [v, k]));
 const MAPA_PRIORIDADE_REVERSO = Object.fromEntries(Object.entries(MAPA_PRIORIDADE).map(([k, v]) => [v, k]));
 
-// id da demanda sendo editada (vem de ?id= na url); null = tela em modo cadastro
 const idEdicao = new URLSearchParams(window.location.search).get("id");
+
+if (botaoCancelar) {
+    botaoCancelar.addEventListener("click", function () {
+        window.location.href = idEdicao ? `detalhes-tela.html?id=${idEdicao}` : "listagem-demandas.html";
+    });
+}
 
 function mostrarMensagemServidor(mensagem, tipo) {
     mensagemServidor.textContent = mensagem;
@@ -261,7 +216,6 @@ function esconderMensagemServidor() {
     mensagemServidor.textContent = "";
 }
 
-// busca os projetos e usuários reais do banco e substitui as opções estáticas de exemplo
 async function carregarListasReais() {
     try {
         const cabecalhos = { "Authorization": `Bearer ${tokenSessao()}` };
@@ -273,7 +227,6 @@ async function carregarListasReais() {
         const projetos = await respostaProjetos.json();
         const usuarios = await respostaUsuarios.json();
 
-        // mantém só a opção "selecione" original, remove projeto_a/projeto_b
         campoProjeto.querySelectorAll("option[value]:not([value=''])").forEach((op) => op.remove());
         projetos.forEach((projeto) => {
             const opcao = document.createElement("option");
@@ -282,7 +235,6 @@ async function carregarListasReais() {
             campoProjeto.appendChild(opcao);
         });
 
-        // mantém "selecione" e "não atribuído", remove sabrina/ariana
         campoResponsavel.querySelectorAll("option[value]:not([value='']):not([value='nao_atribuido'])")
             .forEach((op) => op.remove());
         usuarios.forEach((usuario) => {
@@ -297,9 +249,6 @@ async function carregarListasReais() {
     }
 }
 
-// modo edição: busca a demanda real (GET /demandas/:id) e preenche o formulário.
-// precisa rodar depois de carregarListasReais(), pra já existir a opção certa no
-// select de projeto/responsável quando a gente tenta selecioná-la.
 async function carregarDemandaParaEdicao() {
     if (!idEdicao) {
         return;
@@ -308,18 +257,7 @@ async function carregarDemandaParaEdicao() {
     tituloPagina.textContent = "Edição de Demanda";
     modoToggle.checked = true;
 
-    // responsável/prioridade/prazo só podem ser reatribuídos por administrador/líder
-    // (mesma regra do PATCH /demandas/:id/atribuicao no backend) - pra quem não pode,
-    // esses 3 campos ficam desabilitados, mostrando só o valor que já existe.
-    const usuario = usuarioLogado();
-    const podeAtribuir = podeGerenciarAtribuicao(usuario);
-    campoPrioridade.disabled = !podeAtribuir;
-    campoResponsavel.disabled = !podeAtribuir;
-    campoPrazo.disabled = !podeAtribuir;
-
-    // status ainda não tem rota de backend pra transição real - fica só informativo.
-    // projeto também não é alterável depois de criada a demanda (o PUT /demandas/:id
-    // nunca aceitou esse campo, pra ninguém) - desabilita pra não sugerir que funciona.
+    // Status é alterado na tela de detalhes (PATCH /demandas/:id/status); projeto é fixo após criação
     campoStatus.disabled = true;
     campoProjeto.disabled = true;
 
@@ -331,6 +269,7 @@ async function carregarDemandaParaEdicao() {
 
         if (!resposta.ok) {
             mostrarMensagemServidor(demanda.erro || "Não foi possível carregar a demanda.", "erro");
+            botaoSalvar.disabled = true;
             return;
         }
 
@@ -342,8 +281,15 @@ async function carregarDemandaParaEdicao() {
         campoResponsavel.value = demanda.responsavelId ? String(demanda.responsavelId) : "nao_atribuido";
         campoPrazo.value = demanda.prazoFinalizacao ?? "";
 
+        campoStatus.innerHTML = `<option selected>${demanda.status}</option>`;
         campoDataCriacaoReal.textContent = new Date(demanda.dataCriacao).toLocaleDateString("pt-BR");
         campoDataAtualizacaoReal.textContent = new Date(demanda.dataAtualizacao).toLocaleDateString("pt-BR");
+
+        if (demanda.status === "Concluída" || demanda.status === "Cancelada") {
+            mostrarMensagemServidor("Demandas concluídas ou canceladas não podem ser editadas.", "erro");
+            botaoSalvar.disabled = true;
+            return;
+        }
 
         atualizarBotaoSalvar();
     } catch (erro) {
@@ -352,7 +298,6 @@ async function carregarDemandaParaEdicao() {
     }
 }
 
-// pt1: título/descrição/tipo - qualquer pessoa logada pode editar
 async function salvarEdicaoBasica(token) {
     const resposta = await fetch(`${API_URL}/demandas/${idEdicao}`, {
         method: "PUT",
@@ -370,8 +315,6 @@ async function salvarEdicaoBasica(token) {
     return { ok: resposta.ok, dados: await resposta.json() };
 }
 
-// pt2: responsável/prioridade/prazo - só é chamada quando podeGerenciarAtribuicao() é true,
-// pra não mandar uma requisição que o backend vai recusar com 403 de qualquer jeito
 async function salvarAtribuicao(token) {
     const responsavelSelecionado = campoResponsavel.value;
     const responsavelId = (responsavelSelecionado && responsavelSelecionado !== "nao_atribuido")
@@ -395,7 +338,6 @@ async function salvarAtribuicao(token) {
 }
 
 async function salvarCriacao(token) {
-    // responsável é opcional; "não atribuído" ou nada selecionado = sem responsável
     const responsavelSelecionado = campoResponsavel.value;
     const responsavelId = (responsavelSelecionado && responsavelSelecionado !== "nao_atribuido")
         ? Number(responsavelSelecionado)
@@ -440,7 +382,7 @@ formulario.addEventListener("submit", async function (evento) {
         return;
     }
 
-    const token = sessionStorage.getItem("token");
+    const token = tokenSessao();
     if (!token) {
         mostrarMensagemServidor("Sua sessão expirou. Faça login novamente.", "erro");
         return;
@@ -461,15 +403,13 @@ formulario.addEventListener("submit", async function (evento) {
             return;
         }
 
-        if (podeGerenciarAtribuicao(usuarioLogado())) {
-            const atribuicao = await salvarAtribuicao(token);
-            if (!atribuicao.ok) {
-                mostrarMensagemServidor(
-                    atribuicao.dados.erro || "Título/descrição/tipo salvos, mas não foi possível atualizar responsável/prioridade/prazo.",
-                    "erro"
-                );
-                return;
-            }
+        const atribuicao = await salvarAtribuicao(token);
+        if (!atribuicao.ok) {
+            mostrarMensagemServidor(
+                atribuicao.dados.erro || "Título/descrição/tipo salvos, mas não foi possível atualizar responsável/prioridade/prazo.",
+                "erro"
+            );
+            return;
         }
 
         mostrarMensagemServidor("Demanda atualizada com sucesso!", "sucesso");
@@ -483,5 +423,11 @@ formulario.addEventListener("submit", async function (evento) {
 });
 
 exigirLogin();
-montarBarraUsuario("nomeUsuarioLogado", "botaoSair");
-carregarListasReais().then(carregarDemandaParaEdicao);
+
+// Membro da Equipe não pode criar nem editar demandas (Item 2.1.3)
+if (!podeGerenciarAtribuicao(usuarioLogado())) {
+    window.location.href = "listagem-demandas.html";
+} else {
+    montarBarraUsuario("nomeUsuarioLogado", "botaoSair");
+    carregarListasReais().then(carregarDemandaParaEdicao);
+}

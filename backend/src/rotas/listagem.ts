@@ -1,7 +1,8 @@
 /*
-Autor: Rafael
+Autor: Rafael Jorge Nicolau Correia
+Descrição: Rota GET /demandas com filtros, busca textual, ordenação e controle de visibilidade por projeto.
 
-Exemplos no thunderclient:
+Exemplos no Thunder Client:
   /demandas
   /demandas?status=Aberta&prioridade=Alta
   /demandas?tipo=Defeito&busca=login
@@ -12,15 +13,16 @@ Respostas:
   400 -> { erro: 'mensagem clara' } quando algum parâmetro é inválido
 
 Observações:
-  - Filtros e busca ignoram maiúsculas/minúsculas e acentos
-    (ex.: 'critica' encontra 'Crítica').
-  - Parâmetro vazio (ex.: ?status=) é tratado como "não informado",
-    como acontece com a opção "Todos" do formulário da tela.
-  - Demandas sem prazo sempre ficam no fim quando ordenadas por prazo.
+- Filtros e busca ignoram maiúsculas/minúsculas e acentos
+  (ex.: 'critica' encontra 'Crítica').
+- Parâmetro vazio (ex.: ?status=) é tratado como "não informado",
+  como acontece com a opção "Todos" do formulário da tela.
+- Demandas sem prazo sempre ficam no fim quando ordenadas por prazo.
 */
 
 import express from 'express';
 import type { Request, Response } from 'express';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import {
     TIPOS_DEMANDA,
     PRIORIDADES,
@@ -28,6 +30,7 @@ import {
 } from '../dados/banco.js';
 import { getConn } from '../db.js';
 import { autenticar } from '../middlewares/autenticar.js';
+import { PERFIS } from '../utils/permissoes.js';
 
 const router = express.Router();
 
@@ -85,9 +88,8 @@ function lerId(texto: string): number | null {
     return null;
 }
 
-// traduz o campo de ordenação (já validado contra CAMPOS_ORDENACAO) pra uma coluna
-// real da view - nunca monta isso com texto vindo direto do cliente, exatamente
-// pra evitar que um valor poderia ser usado pra injetar sql no order by.
+// Traduz o campo de ordenação (já validado contra CAMPOS_ORDENACAO) para uma coluna
+// real da view — nunca monta isso com texto vindo direto do cliente para evitar SQL Injection.
 function colunaDeOrdenacao(campo: string): string {
     switch (campo) {
         case 'prioridade': return 'NIVEL_PRIORIDADE';
@@ -98,10 +100,8 @@ function colunaDeOrdenacao(campo: string): string {
     }
 }
 
-// autenticar adicionado na Reunião 5: toda rota de leitura passou a exigir login
 router.get('/demandas', autenticar, async (req: Request, res: Response) => {
     // 1) Cada parâmetro deve vir uma única vez e como texto.
-    //    (?status=Aberta&status=Alta, por exemplo, não é aceito.)
     for (let i = 0; i < PARAMETROS.length; i++) {
         const valor = req.query[PARAMETROS[i]];
         if (valor !== undefined && typeof valor !== 'string') {
@@ -202,64 +202,67 @@ router.get('/demandas', autenticar, async (req: Request, res: Response) => {
         sentido = sentidoValido;
     }
 
-    // 4) Monta o WHERE dinamicamente, só com os filtros que vieram, sempre com bind
-    //    variables (nunca concatenando o valor do cliente direto na query)
+    // 4) Monta o WHERE dinamicamente, sempre com placeholders (?)
     const condicoes: string[] = [];
-    const binds: Record<string, unknown> = {};
+    const params: any[] = [];
+
+    // Regra 2.1: Administrador vê todas as demandas; Líder e Membro veem apenas demandas dos seus projetos vinculados
+    if (req.usuario!.idPerfil !== PERFIS.ADMINISTRADOR) {
+        condicoes.push(`ID_PROJETO IN (SELECT ID_PROJETO FROM PROJETO_USUARIO WHERE ID_USUARIO = ? AND ATIVO = 'S')`);
+        params.push(req.usuario!.idUsuario);
+    }
 
     if (status !== null) {
-        condicoes.push('STATUS = :status');
-        binds.status = status;
+        condicoes.push('STATUS = ?');
+        params.push(status);
     }
     if (prioridade !== null) {
-        condicoes.push('PRIORIDADE = :prioridade');
-        binds.prioridade = prioridade;
+        condicoes.push('PRIORIDADE = ?');
+        params.push(prioridade);
     }
     if (tipo !== null) {
-        condicoes.push('TIPO = :tipo');
-        binds.tipo = tipo;
+        condicoes.push('TIPO = ?');
+        params.push(tipo);
     }
     if (responsavelId !== null) {
-        condicoes.push('ID_RESPONSAVEL = :responsavelId');
-        binds.responsavelId = responsavelId;
+        condicoes.push('ID_RESPONSAVEL = ?');
+        params.push(responsavelId);
     }
     if (projetoId !== null) {
-        condicoes.push('ID_PROJETO = :projetoId');
-        binds.projetoId = projetoId;
+        condicoes.push('ID_PROJETO = ?');
+        params.push(projetoId);
     }
     if (textoBusca !== '') {
-        // usa o texto bruto (só com espaços nas pontas removidos), não o normalizado:
-        // o normalizado tira os acentos, e comparar isso contra a coluna com acento
-        // nunca daria match nenhum. ignora maiúsculas/minúsculas (UPPER dos dois lados),
-        // mas não ignora acentos como o array em memória fazia - é uma simplificação.
-        condicoes.push('(UPPER(TITULO) LIKE UPPER(:busca) OR UPPER(DESCRICAO) LIKE UPPER(:busca))');
-        binds.busca = `%${textoBuscaBruto}%`;
+        // Com collation utf8mb4_unicode_ci no MySQL, LIKE já ignora maiúsculas/minúsculas e acentos
+        condicoes.push('(TITULO LIKE ? OR DESCRICAO LIKE ?)');
+        const termoBusca = `%${textoBuscaBruto}%`;
+        params.push(termoBusca, termoBusca);
     }
 
     const whereSql = condicoes.length > 0 ? `WHERE ${condicoes.join(' AND ')}` : '';
 
     // 5) Monta o ORDER BY (coluna já vem de uma lista fixa, nunca do texto do cliente).
-    //    Demandas sem prazo sempre ficam no fim, em qualquer sentido (NULLS LAST do Oracle).
     const coluna = colunaDeOrdenacao(campoOrdenacao ?? '');
     const direcao = sentido === 'desc' ? 'DESC' : 'ASC';
-    const nullsLast = coluna === 'PRAZO_FINALIZACAO' ? ' NULLS LAST' : '';
-    const orderBySql = `ORDER BY ${coluna} ${direcao}${nullsLast}`;
+    const orderBySql = coluna === 'PRAZO_FINALIZACAO'
+        ? `ORDER BY PRAZO_FINALIZACAO IS NULL ASC, PRAZO_FINALIZACAO ${direcao}`
+        : `ORDER BY ${coluna} ${direcao}`;
 
-    let conn;
+    let conn: PoolConnection | undefined;
     try {
         conn = await getConn();
 
-        const resultado = await conn.execute(
+        const [rows] = await conn.execute<RowDataPacket[]>(
             `SELECT ID_DEMANDA, TITULO, TIPO, PRIORIDADE, STATUS, PROJETO, RESPONSAVEL,
-                    DATA_CRIACAO, PRAZO_FINALIZACAO
+                    DATA_CRIACAO, DATE_FORMAT(PRAZO_FINALIZACAO, '%Y-%m-%d') AS PRAZO_FINALIZACAO
                FROM VW_DEMANDA_LISTAGEM
                ${whereSql}
                ${orderBySql}`,
-            binds
+            params
         );
 
-        // 6) Traduz os nomes de coluna do oracle pro formato que a tela espera
-        const lista = (resultado.rows as any[]).map((linha) => ({
+        // 6) Traduz os nomes de coluna do banco para o formato que a tela espera
+        const lista = rows.map((linha) => ({
             id: linha.ID_DEMANDA,
             titulo: linha.TITULO,
             tipo: linha.TIPO,
@@ -276,7 +279,7 @@ router.get('/demandas', autenticar, async (req: Request, res: Response) => {
         console.error('Erro ao listar demandas:', erro);
         res.status(500).json({ erro: 'Erro ao consultar as demandas.' });
     } finally {
-        if (conn) await conn.close();
+        if (conn) conn.release();
     }
 });
 
