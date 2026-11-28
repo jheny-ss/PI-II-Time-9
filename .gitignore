@@ -5,3 +5,6 @@ node_modules/
 
 # Credenciais locais (senha do banco etc.)
 .env
+
+# Config local da ferramenta de design (impeccable)
+.impeccable/

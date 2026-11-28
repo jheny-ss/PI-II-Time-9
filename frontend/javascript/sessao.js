@@ -1,7 +1,6 @@
 /*
 Autor: Eduardo Zinetti Betini
-Sessão do usuário logado (Reunião 5) - usado por todas as telas que exigem login:
-dashboard, listagem e cadastro/edição de demandas.
+Sessão do usuário logado e regras de exibição por perfil (RBAC).
 */
 
 const PERFIS_ID = {
@@ -19,16 +18,13 @@ function tokenSessao() {
     return sessionStorage.getItem("token");
 }
 
-// chama no topo de toda tela que só pode ser vista por quem já fez login;
-// manda de volta pro login se não tiver token na sessão.
 function exigirLogin() {
     if (!tokenSessao()) {
         window.location.href = "login.html";
     }
 }
 
-// só administrador e líder de projeto podem reatribuir responsável/prioridade/prazo
-// (mesma regra do middleware autorizar() no backend, em PATCH /demandas/:id/atribuicao)
+// Administrador e Líder de Projeto podem criar, editar e reatribuir demandas
 function podeGerenciarAtribuicao(usuario) {
     return !!usuario && (
         usuario.idPerfil === PERFIS_ID.ADMINISTRADOR ||
@@ -36,12 +32,43 @@ function podeGerenciarAtribuicao(usuario) {
     );
 }
 
+// Retorna os próximos status válidos para o usuário logado na demanda atual
+function obterTransicoesPermitidas(usuario, demanda) {
+    if (!usuario || !demanda) return [];
+
+    const statusAtual = demanda.status;
+    if (statusAtual === "Concluída" || statusAtual === "Cancelada") {
+        return [];
+    }
+
+    if (podeGerenciarAtribuicao(usuario)) {
+        const mapaAdminLider = {
+            "Aberta": ["Em andamento", "Cancelada"],
+            "Em andamento": ["Em revisão", "Cancelada"],
+            "Em revisão": ["Concluída", "Em andamento", "Cancelada"]
+        };
+        return mapaAdminLider[statusAtual] || [];
+    }
+
+    if (usuario.idPerfil === PERFIS_ID.MEMBRO_EQUIPE) {
+        const atribuidaAoUsuario = Number(demanda.responsavelId) === Number(usuario.id);
+        if (!atribuidaAoUsuario) return [];
+
+        const mapaMembro = {
+            "Aberta": ["Em andamento"],
+            "Em andamento": ["Em revisão"]
+        };
+        return mapaMembro[statusAtual] || [];
+    }
+
+    return [];
+}
+
 function sair() {
     sessionStorage.clear();
     window.location.href = "login.html";
 }
 
-// preenche um elemento com "nome (perfil)" e liga o botão de sair, se existirem na página
 function montarBarraUsuario(idElementoNome, idBotaoSair) {
     const usuario = usuarioLogado();
     const elementoNome = document.getElementById(idElementoNome);

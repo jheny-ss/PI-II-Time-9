@@ -1,6 +1,5 @@
-
 <!--
-Autor: Rafa
+Autor: Rafael Jorge Nicolau Correia
 Tela: Listagem de Demandas
 
 Os dados da tabela vêm da API (GET /demandas),
@@ -8,7 +7,7 @@ preenchidos pelo arquivo listagem-demandas.js.
 -->
 
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -18,7 +17,7 @@ preenchidos pelo arquivo listagem-demandas.js.
     <link rel="stylesheet" href="../css/formulario-demanda.css">
     <link rel="stylesheet" href="../css/listagem-demandas.css">
 
-    <!-- A validação da Reunião 3 deve vir antes da listagem. -->
+    <!-- A validação deve vir antes da listagem. -->
     <script src="../javascript/sessao.js" defer></script>
     <script src="../javascript/validacao-listagem.js" defer></script>
     <script src="../javascript/listagem-demandas.js" defer></script>
@@ -28,6 +27,7 @@ preenchidos pelo arquivo listagem-demandas.js.
     <main>
         <nav class="barra-navegacao">
             <a href="dashboard.html" class="btn btn-secundario">Dashboard</a>
+            <a href="formulario-demanda.html" id="btnNovaDemandaListagem" class="btn btn-primario" hidden>Nova Demanda</a>
             <span id="nomeUsuarioLogado"></span>
             <button type="button" id="botaoSair" class="btn btn-secundario">Sair</button>
         </nav>

@@ -18,6 +18,8 @@
     --cor-verde: #b9ffc9;
     --cor-roxo: #7c79c4;
     --cor-vermelho: #D45A5A;
+    /* o vermelho original não tem 4.5:1 com texto branco; usada só nos fundos com texto branco */
+    --cor-vermelho-forte: #AD4747;
 
     /* tons extras só pro cartão da híbrida -> fundo um pouco mais claro que a página, pra dar profundidade */
     --cor-superficie: #23283f;
@@ -212,7 +214,7 @@ main {
 }
 
 .btn-secundario {
-    background-color: var(--cor-vermelho);
+    background-color: var(--cor-vermelho-forte);
     color: var(--cor-texto);
 }
 
@@ -350,7 +352,7 @@ main {
     margin-top: 4px;
     padding: 8px 14px;
     border-radius: 12px;
-    background-color: var(--cor-vermelho);
+    background-color: var(--cor-vermelho-forte);
     color: var(--cor-texto);
     font-size: 0.8rem;
     font-weight: bold;

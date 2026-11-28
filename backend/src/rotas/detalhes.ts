@@ -1,12 +1,13 @@
 /*
 Autor: Julia Bezerra de Paula
+Descrição: Rotas de visualização de detalhes da demanda e listagem/criação de comentários com validação de vínculo de projeto.
 */
 
 import { Router, Request, Response } from 'express';
-import oracledb from 'oracledb';
-import type { Connection } from 'oracledb';
+import { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { getConn } from '../db.js';
 import { autenticar } from '../middlewares/autenticar.js';
+import { usuarioTemAcessoProjeto } from '../middlewares/autorizar.js';
 
 const router = Router();
 
@@ -16,21 +17,19 @@ function lerId(valor: string): number | null {
     return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-/// A coluna TEXTO de COMENTARIO é VARCHAR2(2000), que conta bytes (acentos ocupam 2)
+// A coluna TEXTO de COMENTARIO no MySQL é VARCHAR(2000), que conta caracteres
 const TAMANHO_MAXIMO_TEXTO = 2000;
 
-
-// Confere se a demanda existe antes de listar ou gravar comentários nela
-async function demandaExiste(conn: Connection, id: number): Promise<boolean> {
-    const resultado = await conn.execute(
-        `SELECT 1 FROM DEMANDA WHERE ID_DEMANDA = :id`,
-        { id }
+// Busca o ID_PROJETO da demanda para verificar existência e permissão de acesso
+async function buscarProjetoDaDemanda(conn: PoolConnection, id: number): Promise<number | null> {
+    const [rows] = await conn.execute<RowDataPacket[]>(
+        `SELECT ID_PROJETO FROM DEMANDA WHERE ID_DEMANDA = ?`,
+        [id]
     );
-    return (resultado.rows?.length ?? 0) > 0;
+    return rows.length > 0 ? Number(rows[0].ID_PROJETO) : null;
 }
 
-// Consulta dos comentários com o nome e o perfil do autor (nunca a senha).
-// O filtro é completado por quem usa: por demanda (GET) ou por comentário (resposta do POST).
+// Consulta dos comentários com o nome e o perfil do autor (nunca a senha)
 const SELECT_COMENTARIOS = `
     SELECT c.ID_COMENTARIO, c.ID_DEMANDA, c.ID_USUARIO, c.TEXTO, c.DATA_HORA,
            u.NOME AS USUARIO_NOME, pe.NOME AS USUARIO_PERFIL
@@ -50,52 +49,58 @@ function montarComentario(linha: any) {
     };
 }
 
-
 // GET /demandas/:id
-// autenticar adicionado na Reunião 5: toda rota de leitura passou a exigir login
 router.get('/demandas/:id', autenticar, async (req: Request<{ id: string }>, res: Response) => {
     const id = lerId(req.params.id);
 
-    // 400: o id da URL não é um número válido
     if (id === null) {
         res.status(400).json({ erro: 'O id da demanda deve ser um número inteiro positivo.' });
         return;
     }
 
-    let conn;
+    let conn: PoolConnection | undefined;
 
     try {
         conn = await getConn();
 
-        // A view já traz os nomes de tipo, prioridade, status, projeto e responsável;
-        // os joins buscam o perfil do responsável e o nome de quem criou a demanda.
-        // O prazo vira texto AAAA-MM-DD para não sofrer ajuste de fuso horário no JSON.
-        const resultado = await conn.execute(
+        const [rows] = await conn.execute<RowDataPacket[]>(
             `SELECT v.ID_DEMANDA, v.TITULO, v.DESCRICAO, v.TIPO, v.PRIORIDADE, v.STATUS,
                     v.ID_PROJETO, v.PROJETO, v.ID_RESPONSAVEL, v.RESPONSAVEL,
                     pr.NOME AS RESPONSAVEL_PERFIL,
                     v.ID_CRIADOR, c.NOME AS CRIADOR,
                     v.DATA_CRIACAO, v.DATA_ATUALIZACAO,
-                    TO_CHAR(v.PRAZO_FINALIZACAO, 'YYYY-MM-DD') AS PRAZO_FINALIZACAO
+                    DATE_FORMAT(v.PRAZO_FINALIZACAO, '%Y-%m-%d') AS PRAZO_FINALIZACAO
                FROM VW_DEMANDA_LISTAGEM v
                LEFT JOIN USUARIO r  ON r.ID_USUARIO = v.ID_RESPONSAVEL
                LEFT JOIN PERFIL  pr ON pr.ID_PERFIL = r.ID_PERFIL
                JOIN USUARIO c       ON c.ID_USUARIO = v.ID_CRIADOR
-              WHERE v.ID_DEMANDA = :id`,
-            { id }
+              WHERE v.ID_DEMANDA = ?`,
+            [id]
         );
 
-        const d: any = resultado.rows?.[0];
-    
+        const d = rows[0];
 
-    // 404: nenhuma demanda com esse id
-    if (!d) {
-        res.status(404).json({ erro: 'Demanda não encontrada.' });
-        return;
-    }
+        if (!d) {
+            res.status(404).json({ erro: 'Demanda não encontrada.' });
+            return;
+        }
 
-    // 200: todos os campos da demanda + nome do projeto e do responsável, para a tela não precisar buscar de novo
-    res.status(200).json({
+        // Verifica se o usuário tem vínculo com o projeto da demanda
+        const possuiAcesso = await usuarioTemAcessoProjeto(
+            conn,
+            req.usuario!.idUsuario,
+            req.usuario!.idPerfil,
+            Number(d.ID_PROJETO)
+        );
+
+        if (!possuiAcesso) {
+            res.status(403).json({
+                erro: 'Permissão negada: você não está vinculado ao projeto desta demanda.'
+            });
+            return;
+        }
+
+        res.status(200).json({
             id: d.ID_DEMANDA,
             titulo: d.TITULO,
             descricao: d.DESCRICAO,
@@ -117,13 +122,11 @@ router.get('/demandas/:id', autenticar, async (req: Request<{ id: string }>, res
         console.error(erro);
         res.status(500).json({ erro: 'Erro ao buscar a demanda.' });
     } finally {
-        if (conn) await conn.close();
+        if (conn) conn.release();
     }
 });
 
-
 // GET /demandas/:id/comentarios
-// autenticar adicionado na Reunião 5: toda rota de leitura passou a exigir login
 router.get('/demandas/:id/comentarios', autenticar, async (req: Request<{ id: string }>, res: Response) => {
     const id = lerId(req.params.id);
 
@@ -132,30 +135,43 @@ router.get('/demandas/:id/comentarios', autenticar, async (req: Request<{ id: st
         return;
     }
 
-    let conn;
+    let conn: PoolConnection | undefined;
     try {
         conn = await getConn();
 
-        // 404: não dá para listar comentários de uma demanda que não existe
-        if (!(await demandaExiste(conn, id))) {
+        const idProjeto = await buscarProjetoDaDemanda(conn, id);
+        if (idProjeto === null) {
             res.status(404).json({ erro: 'Demanda não encontrada.' });
             return;
         }
 
-        // 200: comentários da demanda, do mais antigo para o mais recente (lista vazia se não houver)
-        const resultado = await conn.execute(
-            `${SELECT_COMENTARIOS}
-              WHERE c.ID_DEMANDA = :id
-              ORDER BY c.DATA_HORA, c.ID_COMENTARIO`,
-            { id }
+        const possuiAcesso = await usuarioTemAcessoProjeto(
+            conn,
+            req.usuario!.idUsuario,
+            req.usuario!.idPerfil,
+            idProjeto
         );
 
-        res.status(200).json((resultado.rows ?? []).map(montarComentario));
+        if (!possuiAcesso) {
+            res.status(403).json({
+                erro: 'Permissão negada: você não está vinculado ao projeto desta demanda.'
+            });
+            return;
+        }
+
+        const [rows] = await conn.execute<RowDataPacket[]>(
+            `${SELECT_COMENTARIOS}
+              WHERE c.ID_DEMANDA = ?
+              ORDER BY c.DATA_HORA, c.ID_COMENTARIO`,
+            [id]
+        );
+
+        res.status(200).json(rows.map(montarComentario));
     } catch (erro) {
         console.error(erro);
         res.status(500).json({ erro: 'Erro ao buscar os comentários.' });
     } finally {
-        if (conn) await conn.close();
+        if (conn) conn.release();
     }
 });
 
@@ -168,76 +184,73 @@ router.post('/demandas/:id/comentarios', autenticar, async (req: Request<{ id: s
         return;
     }
 
-    // No Express 5, req.body é undefined quando nenhum corpo é enviado.
-    // usuarioId vem de quem está logado (do token), nunca do corpo da requisição -
-    // senão qualquer pessoa autenticada poderia postar um comentário em nome de outra.
     const { texto } = req.body ?? {};
     const usuarioId = req.usuario!.idUsuario;
     const erros: string[] = [];
 
-    // o texto não pode ser vazio nem só espaços, e precisa caber na coluna do banco
     if (typeof texto !== 'string' || texto.trim() === '') {
         erros.push('O campo "texto" é obrigatório e não pode ser vazio.');
-    } else if (Buffer.byteLength(texto.trim(), 'utf8') > TAMANHO_MAXIMO_TEXTO) {
+    } else if (texto.trim().length > TAMANHO_MAXIMO_TEXTO) {
         erros.push('O texto do comentário é muito longo.');
     }
 
-    let conn;
+    let conn: PoolConnection | undefined;
     try {
         conn = await getConn();
 
-        // 404: o comentário precisa estar vinculado a uma demanda existente
-        if (!(await demandaExiste(conn, id))) {
+        const idProjeto = await buscarProjetoDaDemanda(conn, id);
+        if (idProjeto === null) {
             res.status(404).json({ erro: 'Demanda não encontrada.' });
             return;
         }
 
-        // o comentário precisa estar vinculado a um usuário existente e ativo
-        if (erros.length === 0) {
-            const usuario = await conn.execute(
-                `SELECT 1 FROM USUARIO WHERE ID_USUARIO = :usuarioId AND ATIVO = 'S'`,
-                { usuarioId }
-            );
-            if ((usuario.rows?.length ?? 0) === 0) erros.push('Usuário não encontrado.');
+        const possuiAcesso = await usuarioTemAcessoProjeto(
+            conn,
+            usuarioId,
+            req.usuario!.idPerfil,
+            idProjeto
+        );
+
+        if (!possuiAcesso) {
+            res.status(403).json({
+                erro: 'Permissão negada: você não está vinculado ao projeto desta demanda.'
+            });
+            return;
         }
 
-        // 400: dados inválidos
+        if (erros.length === 0) {
+            const [usuarios] = await conn.execute<RowDataPacket[]>(
+                `SELECT 1 FROM USUARIO WHERE ID_USUARIO = ? AND ATIVO = 'S'`,
+                [usuarioId]
+            );
+            if (usuarios.length === 0) erros.push('Usuário não encontrado.');
+        }
+
         if (erros.length > 0) {
             res.status(400).json({ erro: erros.join(' ') });
             return;
         }
 
-        // DATA_HORA não é enviada: o banco preenche com SYSTIMESTAMP (DEFAULT da coluna),
-        // então o cliente não consegue forçar a data. O id gerado volta pelo RETURNING.
-        const insercao = await conn.execute(
+        const [insercao] = await conn.execute<ResultSetHeader>(
             `INSERT INTO COMENTARIO (ID_DEMANDA, ID_USUARIO, TEXTO)
-             VALUES (:id, :usuarioId, :texto)
-             RETURNING ID_COMENTARIO INTO :novoId`,
-            {
-                id,
-                usuarioId,
-                texto: texto.trim(),
-                novoId: { dir: oracledb.BIND_OUT, type: oracledb.NUMBER },
-            },
-            { autoCommit: true }
+             VALUES (?, ?, ?)`,
+            [id, usuarioId, texto.trim()]
         );
 
-        const novoId = (insercao.outBinds as any).novoId[0];
+        const novoId = insercao.insertId;
 
-        // busca o comentário gravado para devolver com a data e o autor
-        const resultado = await conn.execute(
+        const [rows] = await conn.execute<RowDataPacket[]>(
             `${SELECT_COMENTARIOS}
-              WHERE c.ID_COMENTARIO = :novoId`,
-            { novoId }
+              WHERE c.ID_COMENTARIO = ?`,
+            [novoId]
         );
 
-        // 201: comentário registrado
-        res.status(201).json(montarComentario(resultado.rows?.[0]));
+        res.status(201).json(montarComentario(rows[0]));
     } catch (erro) {
         console.error(erro);
         res.status(500).json({ erro: 'Erro ao registrar o comentário.' });
     } finally {
-        if (conn) await conn.close();
+        if (conn) conn.release();
     }
 });
 

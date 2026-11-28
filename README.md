@@ -30,7 +30,7 @@ Renata Antonia Tadeu Arantes
 ## Tecnologias utilizadas
 
 - **Backend:** Node.js, TypeScript e Express
-- **Banco de dados:** Oracle Database
+- **Banco de dados:** MySQL (versão 8.0.16 ou superior)
 - **Autenticação:** JSON Web Token (JWT)
 - **Frontend:** HTML, CSS e JavaScript
 
@@ -91,13 +91,13 @@ Antes de iniciar, é necessário ter instalado:
 - Node.js
 - npm
 - Git
-- Oracle Database (ver nota abaixo sobre rodar via Docker)
+- MySQL Server (versão 8.0.16 ou superior — necessário para suporte às restrições `CHECK`)
 
-> **Oracle local via Docker:** como não há instalador nativo do Oracle para macOS (principalmente Apple Silicon), o time roda o banco localmente via Docker, usando a imagem `gvenzl/oracle-free:23-slim`:
+> **MySQL local via Docker (opcional):** caso prefira subir o banco em container em vez de instalar localmente, utilize a imagem oficial `mysql:8.0`:
 > ```bash
-> docker run -d --name oracle-pi2 -p 1521:1521 -e ORACLE_PASSWORD=SuaSenhaForte123 gvenzl/oracle-free:23-slim
+> docker run -d --name mysql-pi2 -p 3306:3306 -e MYSQL_ROOT_PASSWORD=SuaSenhaForte123 -e MYSQL_DATABASE=pi_ii_time_9 mysql:8.0
 > ```
-> Cada integrante sobe seu próprio container local, com sua própria senha, e roda os scripts de `banco/` nele. O serviço padrão dessa imagem é `FREEPDB1` (diferente do `XE` usado em outras distribuições do Oracle).
+> Cada integrante pode utilizar sua própria instância local (nativa ou via Docker) com sua própria senha e executar os scripts da pasta `banco/`.
 
 ### 1. Clonar o repositório
 
@@ -126,31 +126,36 @@ Crie um arquivo chamado `.env` dentro da pasta `backend`, no mesmo nível do arq
 Preencha com as seguintes variáveis:
 
 ```env
-# Conexão com o Oracle Database
-ORACLE_HOST=localhost
-ORACLE_PORT=1521
-ORACLE_SERVICE=FREEPDB1
-ORACLE_USER=seu_usuario
-ORACLE_PASSWORD=sua_senha
+# Conexão com o MySQL
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=seu_usuario
+DB_PASSWORD=sua_senha
+DB_NAME=pi_ii_time_9
 
 # Autenticação JWT
 JWT_SECRET=sua_chave_secreta
 
-# Schema do banco de dados (opcional)
-DB_SCHEMA=seu_schema
+# Schema/database específico (opcional)
+DB_SCHEMA=
 ```
+
+> **Dica para gerar o `JWT_SECRET`:** execute o comando abaixo no terminal para gerar uma chave aleatória segura e cole o resultado no `.env`:
+> ```bash
+> node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+> ```
 
 #### Descrição das variáveis
 
 | Variável | Descrição |
 |---|---|
-| `ORACLE_HOST` | Endereço do servidor Oracle. |
-| `ORACLE_PORT` | Porta de conexão do Oracle, geralmente 1521. |
-| `ORACLE_SERVICE` | Nome do serviço do banco de dados. |
-| `ORACLE_USER` | Usuário utilizado para conectar ao Oracle. |
-| `ORACLE_PASSWORD` | Senha do usuário do banco de dados. |
+| `DB_HOST` | Endereço do servidor MySQL. |
+| `DB_PORT` | Porta de conexão do MySQL, geralmente `3306`. |
+| `DB_USER` | Usuário utilizado para conectar ao MySQL. |
+| `DB_PASSWORD` | Senha do usuário do banco de dados. |
+| `DB_NAME` | Nome do banco de dados da aplicação (`pi_ii_time_9`). |
 | `JWT_SECRET` | Chave secreta utilizada para assinar e validar os tokens JWT. |
-| `DB_SCHEMA` | Schema onde estão as tabelas. Opcional quando as tabelas pertencem ao próprio usuário conectado. |
+| `DB_SCHEMA` | Prefixo de schema/database opcional para consultas de autenticação. |
 
 **Importante:**
 
@@ -164,15 +169,13 @@ DB_SCHEMA=seu_schema
 
 Os scripts SQL estão disponíveis na pasta `banco`.
 
-Execute os arquivos respeitando a seguinte ordem:
+Execute os arquivos no banco `pi_ii_time_9` (via MySQL Workbench, DBeaver, CLI ou extensão do VS Code) respeitando a seguinte ordem:
 
-1. `01_schema.sql` — criação das tabelas e estruturas do banco.
+1. `01_schema.sql` — criação do banco (`pi_ii_time_9`), tabelas, constraints, índices e view (`VW_DEMANDA_LISTAGEM`).
 2. `02_seed_usuarios.sql` — inserção dos usuários iniciais.
 3. `03_seed_projetos.sql` — inserção dos projetos.
 4. `04_seed_demandas.sql` — inserção das demandas.
 5. `05_seed_comentarios.sql` — inserção dos comentários.
-
-A execução deve ser realizada no schema utilizado pela aplicação.
 
 ### 5. Iniciar o servidor
 
@@ -285,4 +288,3 @@ O projeto utiliza o padrão Conventional Commits para padronizar as mensagens de
 | `test` | Adiciona, modifica ou corrige testes. |
 | `chore` | Realiza tarefas de manutenção, configuração ou organização. |
 | `build` | Altera configurações relacionadas à compilação ou dependências. |
-
