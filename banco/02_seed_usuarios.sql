@@ -1,3 +1,38 @@
+-- Usuários reais (perdidos na adaptação pra MySQL - só restava o vínculo com projeto).
+-- Senhas de texto puro: Admin@123, Lider@123, Membro@123 (hash bcrypt, custo 10).
+SET NAMES utf8mb4;
+
+INSERT INTO USUARIO (NOME, EMAIL, SENHA_HASH, ID_PERFIL)
+SELECT 'Ana Beatriz Lima', 'ana.lima@sistema.com',
+       '$2b$10$YmYPvRy8nDrI6PS77Vroj.9e3nZ/J2U8Tt71FcWvkOD9mFI5C044O', ID_PERFIL
+  FROM PERFIL WHERE NOME = 'Administrador';
+
+INSERT INTO USUARIO (NOME, EMAIL, SENHA_HASH, ID_PERFIL)
+SELECT 'Carlos Eduardo Souza', 'carlos.souza@sistema.com',
+       '$2b$10$1XmKwpBjpEhqEskgyNprNOhbPigptlMl0.o2JbEFect36uiLHwqga', ID_PERFIL
+  FROM PERFIL WHERE NOME = 'Líder de Projeto';
+
+INSERT INTO USUARIO (NOME, EMAIL, SENHA_HASH, ID_PERFIL)
+SELECT 'Mariana Ribeiro', 'mariana.ribeiro@sistema.com',
+       '$2b$10$1XmKwpBjpEhqEskgyNprNOhbPigptlMl0.o2JbEFect36uiLHwqga', ID_PERFIL
+  FROM PERFIL WHERE NOME = 'Líder de Projeto';
+
+INSERT INTO USUARIO (NOME, EMAIL, SENHA_HASH, ID_PERFIL)
+SELECT 'Pedro Henrique Alves', 'pedro.alves@sistema.com',
+       '$2b$10$OEh7aS78k8VK9aJH29X8IuzCKIvTvuHB1dunxcNx49gyF1.yReo.G', ID_PERFIL
+  FROM PERFIL WHERE NOME = 'Membro da Equipe';
+
+INSERT INTO USUARIO (NOME, EMAIL, SENHA_HASH, ID_PERFIL)
+SELECT 'Juliana Martins', 'juliana.martins@sistema.com',
+       '$2b$10$OEh7aS78k8VK9aJH29X8IuzCKIvTvuHB1dunxcNx49gyF1.yReo.G', ID_PERFIL
+  FROM PERFIL WHERE NOME = 'Membro da Equipe';
+
+INSERT INTO USUARIO (NOME, EMAIL, SENHA_HASH, ID_PERFIL)
+SELECT 'Rafael Costa', 'rafael.costa@sistema.com',
+       '$2b$10$OEh7aS78k8VK9aJH29X8IuzCKIvTvuHB1dunxcNx49gyF1.yReo.G', ID_PERFIL
+  FROM PERFIL WHERE NOME = 'Membro da Equipe';
+
+COMMIT;
 
 INSERT INTO PROJETO_USUARIO (ID_PROJETO, ID_USUARIO)
 SELECT p.ID_PROJETO, u.ID_USUARIO

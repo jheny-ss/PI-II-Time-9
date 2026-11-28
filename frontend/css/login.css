@@ -129,7 +129,8 @@ body {
 }
 
 .login-rodape a {
-    color: var(--cor-roxo);
+    /* o roxo original só dava 3.7:1 contra o fundo escuro; o mint já é o tom de destaque da paleta */
+    color: var(--cor-mint);
     font-weight: bold;
     text-decoration: none;
 }
