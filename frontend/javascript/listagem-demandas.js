@@ -1,17 +1,10 @@
 /*
-Autor: Eduardo Zinetti Betini
-Tela: Listagem de Demandas (integração com GET /demandas - Reunião 5)
-
-Este arquivo só busca e renderiza os dados; a validação do campo de
-busca (quantidade mínima de caracteres) é feita antes, pelo
-validacao-listagem.js, que roda primeiro e bloqueia o envio se inválido.
+Autor: Rafael Jorge Nicolau Correia
+Tela: Listagem de Demandas (integração com GET /demandas)
 */
 
 const API_URL = "http://localhost:3000";
 
-// nomes diferentes dos usados em validacao-listagem.js: os dois arquivos rodam
-// no mesmo escopo global da página (scripts soltos, não são módulos), então
-// "formulario" e "campoBusca" já existiam lá e um "const" repetido quebra os dois.
 const formularioFiltros = document.getElementById("form-filtros");
 const campoBuscaListagem = document.getElementById("busca");
 const campoStatus = document.getElementById("filtro-status");
@@ -22,20 +15,32 @@ const corpoTabela = document.getElementById("tabela-corpo");
 const mensagemErro = document.getElementById("mensagem-erro");
 const resumoResultados = document.getElementById("resumo-resultados");
 
-// evita que título/descrição com caracteres especiais quebrem o html da tabela
 function escaparHtml(texto) {
     const div = document.createElement("div");
     div.textContent = texto ?? "";
     return div.innerHTML;
 }
 
-function formatarData(iso) {
-    if (!iso) return "-";
-    return new Date(iso).toLocaleDateString("pt-BR");
+// Formata datas YYYY-MM-DD sem deslocamento de fuso horário UTC-3
+function formatarData(valor) {
+    if (!valor) return "-";
+    if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+        const [ano, mes, dia] = valor.split("-");
+        return `${dia}/${mes}/${ano}`;
+    }
+    return new Date(valor).toLocaleDateString("pt-BR");
 }
 
 function montarLinha(demanda) {
     const linha = document.createElement("tr");
+    const usuario = usuarioLogado();
+    const statusFinal = demanda.status === "Concluída" || demanda.status === "Cancelada";
+    const podeEditar = podeGerenciarAtribuicao(usuario) && !statusFinal;
+
+    const botaoEditar = podeEditar
+        ? `<a href="formulario-demanda.html?id=${demanda.id}" class="btn btn-primario">Editar</a>`
+        : "";
+
     linha.innerHTML = `
         <td>${escaparHtml(demanda.titulo)}</td>
         <td>${escaparHtml(demanda.tipo)}</td>
@@ -47,7 +52,7 @@ function montarLinha(demanda) {
         <td>${demanda.prazoFinalizacao ? formatarData(demanda.prazoFinalizacao) : "Sem prazo"}</td>
         <td>
             <a href="detalhes-tela.html?id=${demanda.id}" class="btn btn-secundario">Ver</a>
-            <a href="formulario-demanda.html?id=${demanda.id}" class="btn btn-primario">Editar</a>
+            ${botaoEditar}
         </td>
     `;
     return linha;
@@ -63,7 +68,6 @@ function esconderErro() {
     mensagemErro.textContent = "";
 }
 
-// monta a querystring só com os filtros que de fato foram preenchidos
 function montarParametros() {
     const parametros = new URLSearchParams();
 
@@ -87,7 +91,6 @@ async function carregarDemandas() {
         });
         const dados = await resposta.json();
 
-        // a api devolve 400 com mensagem clara quando algum filtro é inválido
         if (!resposta.ok) {
             throw new Error(dados.erro || "Erro ao consultar as demandas.");
         }
@@ -111,10 +114,19 @@ formularioFiltros.addEventListener("submit", function (evento) {
     carregarDemandas();
 });
 
-formularioFiltros.addEventListener("reset", carregarDemandas);
+// Aguarda o navegador limpar os campos do formulário antes de recarregar
+formularioFiltros.addEventListener("reset", function () {
+    setTimeout(carregarDemandas, 0);
+});
 
 document.addEventListener("DOMContentLoaded", function () {
     exigirLogin();
     montarBarraUsuario("nomeUsuarioLogado", "botaoSair");
+
+    const btnNova = document.getElementById("btnNovaDemandaListagem");
+    if (btnNova && podeGerenciarAtribuicao(usuarioLogado())) {
+        btnNova.hidden = false;
+    }
+
     carregarDemandas();
 });

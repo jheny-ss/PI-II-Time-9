@@ -1,19 +1,18 @@
-
 /*
 Autor: Jhenyfer da Silva Souza
-Responsabilidade: autenticar o usuário utilizando o Oracle e gerar token JWT.
+Responsabilidade: autenticar o usuário utilizando o MySQL e gerar token JWT.
 */
 
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import oracledb from 'oracledb';
+import { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { getConn } from '../db.js';
 import { autenticar } from '../middlewares/autenticar.js';
 
 const router = Router();
 
-interface UsuarioBanco {
+interface UsuarioBanco extends RowDataPacket {
     ID_USUARIO: number;
     NOME: string;
     EMAIL: string;
@@ -49,7 +48,7 @@ router.post('/login', async (req: Request, res: Response) => {
         return;
     }
 
-    // Valida o nome do schema, caso tenha sido configurado
+    // Valida o nome do schema/database, caso tenha sido configurado no .env
     const schema = process.env.DB_SCHEMA?.trim();
 
     if (schema && !/^[A-Za-z][A-Za-z0-9_$#]*$/.test(schema)) {
@@ -59,7 +58,7 @@ router.post('/login', async (req: Request, res: Response) => {
         return;
     }
 
-    // Permite utilizar um schema específico ou o schema do usuário conectado
+    // Permite utilizar um schema específico ou o database padrão configurado no pool
     const tabelaUsuario = schema
         ? `${schema}.USUARIO`
         : 'USUARIO';
@@ -68,13 +67,13 @@ router.post('/login', async (req: Request, res: Response) => {
         ? `${schema}.PERFIL`
         : 'PERFIL';
 
-    let conexao: oracledb.Connection | undefined;
+    let conexao: PoolConnection | undefined;
 
     try {
         conexao = await getConn();
 
         // Busca o usuário ativo e seu respectivo perfil
-        const resultado = await conexao.execute<UsuarioBanco>(
+        const [rows] = await conexao.execute<UsuarioBanco[]>(
             `SELECT
                 U.ID_USUARIO,
                 U.NOME,
@@ -85,17 +84,12 @@ router.post('/login', async (req: Request, res: Response) => {
              FROM ${tabelaUsuario} U
              INNER JOIN ${tabelaPerfil} P
                 ON P.ID_PERFIL = U.ID_PERFIL
-             WHERE LOWER(U.EMAIL) = :email
+             WHERE LOWER(U.EMAIL) = ?
                AND U.ATIVO = 'S'`,
-            {
-                email: email.trim().toLowerCase()
-            },
-            {
-                outFormat: oracledb.OUT_FORMAT_OBJECT
-            }
+            [email.trim().toLowerCase()]
         );
 
-        const usuario = resultado.rows?.[0];
+        const usuario = rows[0];
 
         // Não informa se o e-mail ou a senha estão incorretos
         if (!usuario) {
@@ -154,34 +148,30 @@ router.post('/login', async (req: Request, res: Response) => {
 
     } finally {
         if (conexao) {
-            try {
-                await conexao.close();
-            } catch (erro) {
-                console.error('Erro ao fechar conexão:', erro);
-            }
+            conexao.release();
         }
     }
 });
 
-// get /usuarios: lista usuários ativos (id + nome), usada pelo formulário de cadastro/edição
+// GET /usuarios: lista usuários ativos (id + nome), usada pelo formulário de cadastro/edição
 // de demanda para montar o select de "responsável" com dados reais do banco.
 router.get('/usuarios', autenticar, async (_req: Request, res: Response) => {
-    let conexao: oracledb.Connection | undefined;
+    let conexao: PoolConnection | undefined;
 
     try {
         conexao = await getConn();
 
-        const resultado = await conexao.execute(
+        const [rows] = await conexao.execute<RowDataPacket[]>(
             `SELECT ID_USUARIO, NOME FROM USUARIO WHERE ATIVO = 'S' ORDER BY NOME`
         );
 
-        res.status(200).json(resultado.rows);
+        res.status(200).json(rows);
     } catch (erro) {
         console.error('Erro ao listar usuários:', erro);
         res.status(500).json({ erro: 'Erro interno ao listar usuários.' });
     } finally {
         if (conexao) {
-            await conexao.close();
+            conexao.release();
         }
     }
 });

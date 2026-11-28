@@ -7,6 +7,12 @@ Depende das variáveis e classes de formulario-demanda.css,
 que deve ser carregado antes deste arquivo.
 */
 
+/* A listagem é uma tabela, não um formulário: precisa de mais respiro horizontal
+   que os 1000px padrão de formulario-demanda.css pra não truncar tudo. */
+main {
+    max-width: 1280px;
+}
+
 /* Barra de navegação entre telas (Reunião 5). */
 .barra-navegacao {
     display: flex;
@@ -45,17 +51,17 @@ que deve ser carregado antes deste arquivo.
     font-size: 0.85rem;
 }
 
-/* Permite rolagem horizontal em telas menores. */
+/* Mantida como rede de segurança (telas muito estreitas), mas a tabela não força mais largura mínima. */
 .tabela-container {
     width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
 }
 
-/* Tabela de demandas. */
+/* Tabela de demandas: largura fixa nas colunas pra caber sem rolagem (Ver/Editar sempre visíveis). */
 .tabela-demandas {
     width: 100%;
-    min-width: 900px;
+    table-layout: fixed;
     border-collapse: collapse;
 }
 
@@ -64,19 +70,66 @@ que deve ser carregado antes deste arquivo.
     text-align: left;
     padding: 10px 14px;
     border-bottom: 1px solid var(--cor-texto);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .tabela-demandas th {
     color: var(--cor-mint);
 }
 
-/* Link "Ver detalhes". */
+/* Larguras por coluna (Título/Projeto puxam mais, por terem texto mais longo;
+   cabeçalhos curtos como "Prioridade"/"Criada em" ganham espaço extra pra não truncar). */
+.tabela-demandas th:nth-child(1), .tabela-demandas td:nth-child(1) { width: 18%; }
+.tabela-demandas th:nth-child(2), .tabela-demandas td:nth-child(2) { width: 8%; }
+.tabela-demandas th:nth-child(3), .tabela-demandas td:nth-child(3) { width: 9%; }
+.tabela-demandas th:nth-child(4), .tabela-demandas td:nth-child(4) { width: 12%; }
+.tabela-demandas th:nth-child(5), .tabela-demandas td:nth-child(5) { width: 12%; }
+.tabela-demandas th:nth-child(6), .tabela-demandas td:nth-child(6) { width: 10%; }
+.tabela-demandas th:nth-child(7), .tabela-demandas td:nth-child(7) { width: 9%; }
+.tabela-demandas th:nth-child(8), .tabela-demandas td:nth-child(8) { width: 8%; }
+
+.tabela-demandas th:last-child,
+.tabela-demandas td:last-child {
+    width: 14%;
+    white-space: normal;
+}
+
+/* Link "Ver detalhes" / "Editar". */
 .tabela-demandas a.btn {
     display: inline-block;
-    padding: 6px 16px;
-    font-size: 0.85rem;
+    padding: 6px 14px;
+    font-size: 0.8rem;
     text-decoration: none;
     white-space: nowrap;
+    margin: 2px 4px 2px 0;
+}
+
+/* Abaixo de 768px, mantém só as colunas essenciais pra caber sem arrastar a tela pro lado
+   (Tipo, Projeto, Criada em e Prazo continuam disponíveis na tela de Detalhes). */
+@media (max-width: 767.98px) {
+    .tabela-demandas th:nth-child(2),
+    .tabela-demandas td:nth-child(2),
+    .tabela-demandas th:nth-child(5),
+    .tabela-demandas td:nth-child(5),
+    .tabela-demandas th:nth-child(7),
+    .tabela-demandas td:nth-child(7),
+    .tabela-demandas th:nth-child(8),
+    .tabela-demandas td:nth-child(8) {
+        display: none;
+    }
+
+    .tabela-demandas th:first-child,
+    .tabela-demandas td:first-child {
+        width: 34%;
+    }
+
+    .tabela-demandas th,
+    .tabela-demandas td {
+        padding: 8px 8px;
+        font-size: 0.9rem;
+    }
 }
 
 /* Linha exibida quando não há resultados. */

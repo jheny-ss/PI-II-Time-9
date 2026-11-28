@@ -139,6 +139,12 @@ document.addEventListener("DOMContentLoaded", function () {
     exigirLogin();
     montarBarraUsuario("nomeUsuarioLogado", "botaoSair");
 
+    // só Administrador/Líder criam demandas (mesma regra do POST /demandas no backend)
+    const btnNovaDemanda = document.getElementById("btnNovaDemanda");
+    if (btnNovaDemanda && podeGerenciarAtribuicao(usuarioLogado())) {
+        btnNovaDemanda.hidden = false;
+    }
+
     const formBusca = document.getElementById("formBusca");
     const inputBusca = document.getElementById("inputBusca");
     const erroBusca = document.getElementById("erroBusca");

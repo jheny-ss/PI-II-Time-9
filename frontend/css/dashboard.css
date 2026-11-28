@@ -12,6 +12,12 @@
     --cor-verde: #b9ffc9;
     --cor-roxo: #7c79c4;
     --cor-vermelho: #D45A5A;
+
+    /* variantes mais escuras: o roxo/vermelho originais não têm 4.5:1 com texto branco em cima;
+       usadas só nos fundos com texto branco (cards), o roxo/vermelho "normais" continuam iguais
+       em bordas e textos, onde já tinham contraste suficiente */
+    --cor-roxo-forte: #615DB8;
+    --cor-vermelho-forte: #AD4747;
 }
 
 body {
@@ -21,8 +27,27 @@ body {
 /* Customizações dos Cards de Resumo */
 .custom-card-mint { background-color: var(--cor-mint); color: var(--cor-fundo);}
 .custom-card-verde { background-color: var(--cor-verde); color: var(--cor-fundo);}
-.custom-card-roxo { background-color: var(--cor-roxo); color: var(--cor-texto);}
-.custom-card-vermelho { background-color: var(--cor-vermelho); color: var(--cor-texto);}
+.custom-card-roxo { background-color: var(--cor-roxo-forte); color: var(--cor-texto);}
+.custom-card-vermelho { background-color: var(--cor-vermelho-forte); color: var(--cor-texto);}
+
+/* Botão "Nova Demanda": verde da paleta do projeto, não o verde padrão do Bootstrap */
+.custom-btn-verde {
+    background-color: var(--cor-verde);
+    color: var(--cor-fundo);
+    border-color: var(--cor-verde);
+    transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.custom-btn-verde:hover,
+.custom-btn-verde:focus-visible {
+    background-color: var(--cor-mint);
+    border-color: var(--cor-mint);
+    color: var(--cor-fundo);
+}
+
+.custom-btn-verde:active {
+    transform: scale(0.97);
+}
 
 /*Design Demandas */
 .custom-demanda-card {

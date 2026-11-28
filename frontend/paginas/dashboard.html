@@ -23,7 +23,7 @@ Tela: Dashboard
 
     <nav class="container d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div class="d-flex gap-2">
-            <a href="formulario-demanda.html" class="btn btn-success rounded-pill fw-bold">Nova Demanda</a>
+            <a href="formulario-demanda.html" id="btnNovaDemanda" class="btn custom-btn-verde rounded-pill fw-bold" hidden>Nova Demanda</a>
             <a href="listagem-demandas.html" class="btn btn-secondary rounded-pill fw-bold">Listagem de Demandas</a>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -36,7 +36,7 @@ Tela: Dashboard
         <!-- Alerta de erro da API (exibido na tela caso a requisição falhe) -->
         <div id="erroApi" class="alert alert-danger d-none" role="alert"></div>
 
-        <!-- Seção: Formulário e Busca (Validação Reunião 3 + filtro rápido nos cards) -->
+        <!-- Seção: Formulário e Busca -->
         <section id="formulario" class="mb-5">
             <form id="formBusca" class="row align-items-end">
                 <div class="col-12 col-md-8 mb-3">
@@ -57,12 +57,12 @@ Tela: Dashboard
 
         <!-- Seção: Resumo Principal e Status -->
         <section id="resumo" class="mb-5">
-            <h4 class="text-white mb-3">Resumo Geral e por Status</h4>
+            <h2 class="h4 text-white mb-3">Resumo Geral e por Status</h2>
             <div class="row">
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-mint">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Total</h6>
+                            <h3 class="h6 card-title fw-bold">Total</h3>
                             <p id="totalDemandas" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -70,7 +70,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-roxo">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Abertas</h6>
+                            <h3 class="h6 card-title fw-bold">Abertas</h3>
                             <p id="statusAberta" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -78,7 +78,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-mint">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Em Andamento</h6>
+                            <h3 class="h6 card-title fw-bold">Em Andamento</h3>
                             <p id="statusAndamento" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -86,7 +86,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-roxo">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Em Revisão</h6>
+                            <h3 class="h6 card-title fw-bold">Em Revisão</h3>
                             <p id="statusRevisao" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -94,7 +94,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-mint">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Concluídas</h6>
+                            <h3 class="h6 card-title fw-bold">Concluídas</h3>
                             <p id="statusConcluida" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -102,7 +102,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-roxo">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Canceladas</h6>
+                            <h3 class="h6 card-title fw-bold">Canceladas</h3>
                             <p id="statusCancelada" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -114,7 +114,7 @@ Tela: Dashboard
                 <div class="col-12 col-md-6 mb-3">
                     <div class="card h-100 custom-card-mint">
                         <div class="card-body">
-                            <h5 class="card-title fw-bold">Por Prioridade</h5>
+                            <h3 class="h5 card-title fw-bold">Por Prioridade</h3>
                             <div class="d-flex justify-content-around text-center mt-3">
                                 <div><small class="fw-bold d-block">Crítica</small><span id="prioCritica" class="fs-4">-</span></div>
                                 <div><small class="fw-bold d-block">Alta</small><span id="prioAlta" class="fs-4">-</span></div>
@@ -127,7 +127,7 @@ Tela: Dashboard
                 <div class="col-12 col-md-6 mb-3">
                     <div class="card h-100 custom-card-roxo">
                         <div class="card-body">
-                            <h5 class="card-title fw-bold">Por Tipo</h5>
+                            <h3 class="h5 card-title fw-bold">Por Tipo</h3>
                             <div class="d-flex justify-content-around text-center mt-3">
                                 <div><small class="fw-bold d-block">Tarefa</small><span id="tipoTarefa" class="fs-4">-</span></div>
                                 <div><small class="fw-bold d-block">Defeito</small><span id="tipoDefeito" class="fs-4">-</span></div>
@@ -142,17 +142,17 @@ Tela: Dashboard
 
         <!-- Seção: Demandas Críticas em Aberto -->
         <section id="secaoCriticas" class="mb-5">
-            <h4 class="text-white mb-3">
+            <h2 class="h4 text-white mb-3">
                 Demandas Críticas em Aberto (<span id="qtdCriticasAberto">0</span>)
-            </h4>
+            </h2>
             <div id="listaCriticas" class="row"></div>
         </section>
 
         <!-- Seção: Demandas Próximas do Prazo -->
         <section id="secaoPrazo" class="mb-5">
-            <h4 class="text-white mb-3">
+            <h2 class="h4 text-white mb-3">
                 Demandas Próximas do Prazo (7 dias ou vencidas) (<span id="qtdProximasPrazo">0</span>)
-            </h4>
+            </h2>
             <div id="listaPrazo" class="row"></div>
         </section>
     </main>
