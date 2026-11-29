@@ -68,7 +68,6 @@ router.get('/dashboard', autenticar, async (req: Request, res: Response) => {
         );
 
         // 5. Demandas críticas em aberto
-        // NIVEL_PRIORIDADE = 1 representa Crítica; STATUS_FINAL = 'N' exclui Concluída e Cancelada
         const [criticasRows] = await conn.execute<RowDataPacket[]>(
             `SELECT
                 ID_DEMANDA AS \`id\`,
@@ -117,6 +116,28 @@ router.get('/dashboard', autenticar, async (req: Request, res: Response) => {
             paramsVisibilidade
         );
 
+        // 7. Todas as demandas visíveis ao usuário (para exibir na seção de resultados filtrados do Dashboard)
+        const [todasRows] = await conn.execute<RowDataPacket[]>(
+            `SELECT
+                ID_DEMANDA AS \`id\`,
+                TITULO AS \`titulo\`,
+                DESCRICAO AS \`descricao\`,
+                TIPO AS \`tipo\`,
+                PRIORIDADE AS \`prioridade\`,
+                STATUS AS \`status\`,
+                ID_PROJETO AS \`projetoId\`,
+                PROJETO AS \`projeto\`,
+                ID_RESPONSAVEL AS \`responsavelId\`,
+                RESPONSAVEL AS \`responsavel\`,
+                DATE_FORMAT(DATA_CRIACAO, '%Y-%m-%d') AS \`dataCriacao\`,
+                DATE_FORMAT(DATA_ATUALIZACAO, '%Y-%m-%d') AS \`dataAtualizacao\`,
+                DATE_FORMAT(PRAZO_FINALIZACAO, '%Y-%m-%d') AS \`prazoFinalizacao\`
+               FROM VW_DEMANDA_LISTAGEM
+               ${filtroProjetoWhere}
+              ORDER BY DATA_CRIACAO DESC, ID_DEMANDA DESC`,
+            paramsVisibilidade
+        );
+
         // Inicializa todas as categorias com 0 para garantir retorno completo
         const porStatus: Record<string, number> = {
             'Aberta': 0,
@@ -160,7 +181,8 @@ router.get('/dashboard', autenticar, async (req: Request, res: Response) => {
             porPrioridade,
             porTipo,
             criticasEmAberto: criticasRows,
-            proximasDoPrazo: prazoRows
+            proximasDoPrazo: prazoRows,
+            todasDemandas: todasRows
         });
     } catch (error) {
         console.error('Erro ao consultar dashboard:', error);
