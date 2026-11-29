@@ -1,257 +1,196 @@
 -- =====================================================================
---  SISTEMA DE ACOMPANHAMENTO DE DEMANDAS DE DESENVOLVIMENTO
---  Projeto Integrador 2 - PUC-Campinas 2026
---  Autor: Julia Bezerra de Paula
+-- SISTEMA DE ACOMPANHAMENTO DE DEMANDAS DE DESENVOLVIMENTO
+-- Projeto Integrador 2 - PUC-Campinas 2026
+-- Autor: Julia Bezerra de Paula
 --
---  Script de criacao das tabelas (schema) - SGBD Oracle (12c ou superior).
---    Contem: limpeza, tabelas de dominio, tabelas principais, indices, carga dos valores fixos (dominios) e a view usada pela listagem.
---
---  Ordem de execucao dos scripts da pasta banco/:
---    01_schema.sql -> 02_seed_usuarios.sql -> 03_seed_projetos.sql
---    -> 04_seed_demandas.sql -> 05_seed_comentarios.sql
---
---  Regra do Documento de Visao: exclusao fisica proibida em qualquer
---  entidade. O grupo decidiu garantir isso pela API (nenhuma rota ou comando DELETE); as demandas sao canceladas pelo status, e usuarios, projetos e vinculos sao inativados (ATIVO = 'N').
---
---  Como executar no SQL Developer: abrir este arquivo e usar
---  "Executar Script" (F5), nao "Executar Instrucao" (Ctrl+Enter).
---  Salve o arquivo em UTF-8 para que os acentos sejam gravados corretamente.
+-- Criacao do banco, das tabelas, da view e dos valores fixos (dominios).
+-- Rodar primeiro. APAGA e recria o banco pi_ii_time_9 inteiro.
+-- Ordem: 01_schema -> 02_usuarios -> 03_projetos -> 04_projeto_usuario
+--        -> 05_demandas -> 06_historico -> 07_comentarios
 -- =====================================================================
 
+DROP DATABASE IF EXISTS pi_ii_time_9;
+CREATE DATABASE pi_ii_time_9
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
+USE pi_ii_time_9;
 
 -- =====================================================================
--- 0. LIMPEZA - permite executar o script quantas vezes for necessario
--- =====================================================================
--- Apaga as tabelas que ja existirem; CASCADE CONSTRAINTS remove junto as
--- chaves estrangeiras, entao a ordem da lista nao importa.
-BEGIN
-  FOR t IN (SELECT table_name
-              FROM user_tables
-             WHERE table_name IN ('HISTORICO_ALTERACAO', 'COMENTARIO', 'DEMANDA',
-                                  'PROJETO_USUARIO', 'USUARIO', 'PROJETO',
-                                  'STATUS_DEMANDA', 'PRIORIDADE', 'TIPO_DEMANDA',
-                                  'PERFIL'))
-  LOOP
-    EXECUTE IMMEDIATE 'DROP TABLE ' || t.table_name || ' CASCADE CONSTRAINTS PURGE';
-  END LOOP;
-END;
-/
-
-
--- =====================================================================
--- 1. TABELAS DE DOMINIO (valores fixos definidos no documento de escopo)
+-- 1. TABELAS DE DOMÍNIO
 -- =====================================================================
 
--- Perfis de acesso: Administrador, Lider de Projeto, Membro da Equipe
 CREATE TABLE PERFIL (
-  ID_PERFIL   NUMBER(2)      NOT NULL,
-  NOME        VARCHAR2(30)   NOT NULL,
-  DESCRICAO   VARCHAR2(200),
-  CONSTRAINT PK_PERFIL      PRIMARY KEY (ID_PERFIL),
-  CONSTRAINT UK_PERFIL_NOME UNIQUE (NOME)
-);
+    ID_PERFIL INT AUTO_INCREMENT PRIMARY KEY,
+    NOME VARCHAR(50) NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Tipos de demanda: Tarefa, Defeito, Melhoria, Documentacao
 CREATE TABLE TIPO_DEMANDA (
-  ID_TIPO     NUMBER(2)      NOT NULL,
-  NOME        VARCHAR2(30)   NOT NULL,
-  CONSTRAINT PK_TIPO_DEMANDA      PRIMARY KEY (ID_TIPO),
-  CONSTRAINT UK_TIPO_DEMANDA_NOME UNIQUE (NOME)
-);
+    ID_TIPO INT AUTO_INCREMENT PRIMARY KEY,
+    NOME VARCHAR(50) NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Prioridades: NIVEL serve para ordenar (1 = Critica, a mais urgente)
 CREATE TABLE PRIORIDADE (
-  ID_PRIORIDADE NUMBER(2)    NOT NULL,
-  NOME          VARCHAR2(20) NOT NULL,
-  NIVEL         NUMBER(1)    NOT NULL,
-  CONSTRAINT PK_PRIORIDADE       PRIMARY KEY (ID_PRIORIDADE),
-  CONSTRAINT UK_PRIORIDADE_NOME  UNIQUE (NOME),
-  CONSTRAINT UK_PRIORIDADE_NIVEL UNIQUE (NIVEL)
-);
+    ID_PRIORIDADE INT AUTO_INCREMENT PRIMARY KEY,
+    NOME VARCHAR(30) NOT NULL UNIQUE,
+    NIVEL_PRIORIDADE INT NOT NULL UNIQUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Status: ORDEM segue o fluxo; STATUS_FINAL = 'S' para Concluida/Cancelada
 CREATE TABLE STATUS_DEMANDA (
-  ID_STATUS    NUMBER(2)    NOT NULL,
-  NOME         VARCHAR2(20) NOT NULL,
-  ORDEM        NUMBER(2)    NOT NULL,
-  STATUS_FINAL CHAR(1)      DEFAULT 'N' NOT NULL,
-  CONSTRAINT PK_STATUS_DEMANDA      PRIMARY KEY (ID_STATUS),
-  CONSTRAINT UK_STATUS_DEMANDA_NOME UNIQUE (NOME),
-  CONSTRAINT CK_STATUS_FINAL        CHECK (STATUS_FINAL IN ('S', 'N'))
-);
-
+    ID_STATUS INT AUTO_INCREMENT PRIMARY KEY,
+    NOME VARCHAR(30) NOT NULL UNIQUE,
+    ORDEM_STATUS INT NOT NULL UNIQUE,
+    STATUS_FINAL CHAR(1) NOT NULL DEFAULT 'N',
+    CONSTRAINT CK_STATUS_FINAL CHECK (STATUS_FINAL IN ('S', 'N'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =====================================================================
 -- 2. TABELAS PRINCIPAIS
 -- =====================================================================
 
 CREATE TABLE USUARIO (
-  ID_USUARIO   NUMBER(10)    GENERATED BY DEFAULT AS IDENTITY,
-  NOME         VARCHAR2(100) NOT NULL,
-  EMAIL        VARCHAR2(150) NOT NULL,
-  SENHA_HASH   VARCHAR2(255) NOT NULL,          -- senha criptografada (bcrypt) pela API
-  ID_PERFIL    NUMBER(2)     NOT NULL,
-  ATIVO        CHAR(1)       DEFAULT 'S' NOT NULL,
-  DATA_CRIACAO TIMESTAMP     DEFAULT SYSTIMESTAMP NOT NULL,
-  CONSTRAINT PK_USUARIO        PRIMARY KEY (ID_USUARIO),
-  CONSTRAINT UK_USUARIO_EMAIL  UNIQUE (EMAIL),
-  CONSTRAINT FK_USUARIO_PERFIL FOREIGN KEY (ID_PERFIL) REFERENCES PERFIL (ID_PERFIL),
-  CONSTRAINT CK_USUARIO_ATIVO  CHECK (ATIVO IN ('S', 'N'))
-);
+    ID_USUARIO INT AUTO_INCREMENT PRIMARY KEY,
+    NOME VARCHAR(120) NOT NULL,
+    EMAIL VARCHAR(150) NOT NULL UNIQUE,
+    SENHA_HASH VARCHAR(255) NOT NULL,
+    ID_PERFIL INT NOT NULL,
+    ATIVO CHAR(1) NOT NULL DEFAULT 'S',
+    DATA_CRIACAO DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT FK_USUARIO_PERFIL FOREIGN KEY (ID_PERFIL) REFERENCES PERFIL(ID_PERFIL),
+    CONSTRAINT CK_USUARIO_ATIVO CHECK (ATIVO IN ('S', 'N'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE PROJETO (
-  ID_PROJETO   NUMBER(10)     GENERATED BY DEFAULT AS IDENTITY,
-  NOME         VARCHAR2(100)  NOT NULL,
-  DESCRICAO    VARCHAR2(1000),
-  DATA_INICIO  DATE           DEFAULT SYSDATE NOT NULL,
-  ATIVO        CHAR(1)        DEFAULT 'S' NOT NULL,
-  CONSTRAINT PK_PROJETO       PRIMARY KEY (ID_PROJETO),
-  CONSTRAINT UK_PROJETO_NOME  UNIQUE (NOME),
-  CONSTRAINT CK_PROJETO_ATIVO CHECK (ATIVO IN ('S', 'N'))
-);
+    ID_PROJETO INT AUTO_INCREMENT PRIMARY KEY,
+    NOME VARCHAR(120) NOT NULL UNIQUE,
+    DESCRICAO VARCHAR(500),
+    ATIVO CHAR(1) NOT NULL DEFAULT 'S',
+    DATA_CRIACAO DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT CK_PROJETO_ATIVO CHECK (ATIVO IN ('S', 'N'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Tabela associativa do relacionamento N:N "participa" (USUARIO x PROJETO)
--- ATIVO permite desfazer o vinculo sem exclusao fisica
 CREATE TABLE PROJETO_USUARIO (
-  ID_PROJETO   NUMBER(10) NOT NULL,
-  ID_USUARIO   NUMBER(10) NOT NULL,
-  DATA_VINCULO DATE       DEFAULT SYSDATE NOT NULL,
-  ATIVO        CHAR(1)    DEFAULT 'S' NOT NULL,
-  CONSTRAINT PK_PROJETO_USUARIO PRIMARY KEY (ID_PROJETO, ID_USUARIO),
-  CONSTRAINT FK_PROJUSU_PROJETO FOREIGN KEY (ID_PROJETO) REFERENCES PROJETO (ID_PROJETO),
-  CONSTRAINT FK_PROJUSU_USUARIO FOREIGN KEY (ID_USUARIO) REFERENCES USUARIO (ID_USUARIO),
-  CONSTRAINT CK_PROJUSU_ATIVO   CHECK (ATIVO IN ('S', 'N'))
-);
+    ID_PROJETO INT NOT NULL,
+    ID_USUARIO INT NOT NULL,
+    ATIVO CHAR(1) NOT NULL DEFAULT 'S',
+    DATA_VINCULO DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (ID_PROJETO, ID_USUARIO),
+    CONSTRAINT FK_PU_PROJETO FOREIGN KEY (ID_PROJETO) REFERENCES PROJETO(ID_PROJETO),
+    CONSTRAINT FK_PU_USUARIO FOREIGN KEY (ID_USUARIO) REFERENCES USUARIO(ID_USUARIO),
+    CONSTRAINT CK_PU_ATIVO CHECK (ATIVO IN ('S', 'N'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Entidade central do sistema.
--- Status inicial "Aberta" e datas automaticas: a API define esses valores
--- no POST /demandas; os DEFAULT abaixo cobrem um INSERT feito direto no banco.
 CREATE TABLE DEMANDA (
-  ID_DEMANDA        NUMBER(10)     GENERATED BY DEFAULT AS IDENTITY,
-  TITULO            VARCHAR2(150)  NOT NULL,
-  DESCRICAO         VARCHAR2(4000) NOT NULL,
-  ID_TIPO           NUMBER(2)      NOT NULL,
-  ID_PRIORIDADE     NUMBER(2)      NOT NULL,
-  ID_STATUS         NUMBER(2)      DEFAULT 1 NOT NULL,   -- 1 = Aberta
-  ID_PROJETO        NUMBER(10)     NOT NULL,
-  ID_RESPONSAVEL    NUMBER(10),                          -- pode ficar em branco
-  ID_CRIADOR        NUMBER(10)     NOT NULL,
-  DATA_CRIACAO      TIMESTAMP      DEFAULT SYSTIMESTAMP NOT NULL,
-  DATA_ATUALIZACAO  TIMESTAMP      DEFAULT SYSTIMESTAMP NOT NULL,
-  PRAZO_FINALIZACAO DATE,                                -- validado contra feriados pela API
-  CONSTRAINT PK_DEMANDA             PRIMARY KEY (ID_DEMANDA),
-  CONSTRAINT FK_DEMANDA_TIPO        FOREIGN KEY (ID_TIPO)
-             REFERENCES TIPO_DEMANDA (ID_TIPO),
-  CONSTRAINT FK_DEMANDA_PRIORIDADE  FOREIGN KEY (ID_PRIORIDADE)
-             REFERENCES PRIORIDADE (ID_PRIORIDADE),
-  CONSTRAINT FK_DEMANDA_STATUS      FOREIGN KEY (ID_STATUS)
-             REFERENCES STATUS_DEMANDA (ID_STATUS),
-  CONSTRAINT FK_DEMANDA_PROJETO     FOREIGN KEY (ID_PROJETO)
-             REFERENCES PROJETO (ID_PROJETO),
-  CONSTRAINT FK_DEMANDA_RESPONSAVEL FOREIGN KEY (ID_RESPONSAVEL)
-             REFERENCES USUARIO (ID_USUARIO),
-  CONSTRAINT FK_DEMANDA_CRIADOR     FOREIGN KEY (ID_CRIADOR)
-             REFERENCES USUARIO (ID_USUARIO),
-  -- o prazo nao pode ser anterior ao dia em que a demanda foi criada
-  CONSTRAINT CK_DEMANDA_PRAZO       CHECK (PRAZO_FINALIZACAO IS NULL
-                                           OR PRAZO_FINALIZACAO >= TRUNC(DATA_CRIACAO))
-);
+    ID_DEMANDA INT AUTO_INCREMENT PRIMARY KEY,
+    TITULO VARCHAR(150) NOT NULL,
+    DESCRICAO TEXT NOT NULL,
+    ID_TIPO INT NOT NULL,
+    ID_PRIORIDADE INT NOT NULL,
+    ID_STATUS INT NOT NULL DEFAULT 1,
+    ID_PROJETO INT NOT NULL,
+    ID_RESPONSAVEL INT NULL,
+    ID_CRIADOR INT NOT NULL,
+    DATA_CRIACAO DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    DATA_ATUALIZACAO DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRAZO_FINALIZACAO DATE NULL,
+    CONSTRAINT FK_DEMANDA_TIPO FOREIGN KEY (ID_TIPO) REFERENCES TIPO_DEMANDA(ID_TIPO),
+    CONSTRAINT FK_DEMANDA_PRIORIDADE FOREIGN KEY (ID_PRIORIDADE) REFERENCES PRIORIDADE(ID_PRIORIDADE),
+    CONSTRAINT FK_DEMANDA_STATUS FOREIGN KEY (ID_STATUS) REFERENCES STATUS_DEMANDA(ID_STATUS),
+    CONSTRAINT FK_DEMANDA_PROJETO FOREIGN KEY (ID_PROJETO) REFERENCES PROJETO(ID_PROJETO),
+    CONSTRAINT FK_DEMANDA_RESPONSAVEL FOREIGN KEY (ID_RESPONSAVEL) REFERENCES USUARIO(ID_USUARIO),
+    CONSTRAINT FK_DEMANDA_CRIADOR FOREIGN KEY (ID_CRIADOR) REFERENCES USUARIO(ID_USUARIO)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Comentario: sempre vinculado a uma demanda e a um usuario, com data e hora
 CREATE TABLE COMENTARIO (
-  ID_COMENTARIO NUMBER(10)     GENERATED BY DEFAULT AS IDENTITY,
-  ID_DEMANDA    NUMBER(10)     NOT NULL,
-  ID_USUARIO    NUMBER(10)     NOT NULL,
-  TEXTO         VARCHAR2(2000) NOT NULL,
-  DATA_HORA     TIMESTAMP      DEFAULT SYSTIMESTAMP NOT NULL,
-  CONSTRAINT PK_COMENTARIO         PRIMARY KEY (ID_COMENTARIO),
-  CONSTRAINT FK_COMENTARIO_DEMANDA FOREIGN KEY (ID_DEMANDA) REFERENCES DEMANDA (ID_DEMANDA),
-  CONSTRAINT FK_COMENTARIO_USUARIO FOREIGN KEY (ID_USUARIO) REFERENCES USUARIO (ID_USUARIO)
-);
+    ID_COMENTARIO INT AUTO_INCREMENT PRIMARY KEY,
+    ID_DEMANDA INT NOT NULL,
+    ID_USUARIO INT NOT NULL,
+    TEXTO VARCHAR(2000) NOT NULL,
+    DATA_HORA DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT FK_COMENTARIO_DEMANDA FOREIGN KEY (ID_DEMANDA) REFERENCES DEMANDA(ID_DEMANDA),
+    CONSTRAINT FK_COMENTARIO_USUARIO FOREIGN KEY (ID_USUARIO) REFERENCES USUARIO(ID_USUARIO)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Historico de alteracoes: a API so faz INSERT aqui (nunca UPDATE nem DELETE)
 CREATE TABLE HISTORICO_ALTERACAO (
-  ID_HISTORICO   NUMBER(10)    GENERATED BY DEFAULT AS IDENTITY,
-  ID_DEMANDA     NUMBER(10)    NOT NULL,
-  ID_USUARIO     NUMBER(10)    NOT NULL,   -- quem fez a alteracao
-  TIPO_ALTERACAO VARCHAR2(20)  NOT NULL,
-  VALOR_ANTERIOR VARCHAR2(200),
-  VALOR_NOVO     VARCHAR2(200),
-  DESCRICAO      VARCHAR2(500) NOT NULL,   -- ex.: "Joao alterou o status de Aberta para Em andamento."
-  DATA_HORA      TIMESTAMP     DEFAULT SYSTIMESTAMP NOT NULL,
-  CONSTRAINT PK_HISTORICO_ALTERACAO PRIMARY KEY (ID_HISTORICO),
-  CONSTRAINT FK_HISTORICO_DEMANDA   FOREIGN KEY (ID_DEMANDA) REFERENCES DEMANDA (ID_DEMANDA),
-  CONSTRAINT FK_HISTORICO_USUARIO   FOREIGN KEY (ID_USUARIO) REFERENCES USUARIO (ID_USUARIO),
-  CONSTRAINT CK_HISTORICO_TIPO      CHECK (TIPO_ALTERACAO IN ('CRIACAO', 'STATUS', 'RESPONSAVEL',
-                                           'PRIORIDADE', 'PRAZO', 'EDICAO', 'CANCELAMENTO'))
-);
-
-
--- =====================================================================
--- 3. INDICES (o Oracle nao cria indices automaticos para chaves estrangeiras)
--- =====================================================================
-CREATE INDEX IX_DEMANDA_PROJETO     ON DEMANDA (ID_PROJETO);
-CREATE INDEX IX_DEMANDA_RESPONSAVEL ON DEMANDA (ID_RESPONSAVEL);
-CREATE INDEX IX_DEMANDA_STATUS      ON DEMANDA (ID_STATUS);
-CREATE INDEX IX_DEMANDA_PRIORIDADE  ON DEMANDA (ID_PRIORIDADE);
-CREATE INDEX IX_DEMANDA_TIPO        ON DEMANDA (ID_TIPO);
-CREATE INDEX IX_DEMANDA_PRAZO       ON DEMANDA (PRAZO_FINALIZACAO);
-CREATE INDEX IX_COMENTARIO_DEMANDA  ON COMENTARIO (ID_DEMANDA);
-CREATE INDEX IX_HISTORICO_DEMANDA   ON HISTORICO_ALTERACAO (ID_DEMANDA);
-CREATE INDEX IX_PROJUSU_USUARIO     ON PROJETO_USUARIO (ID_USUARIO);
-
+    ID_HISTORICO INT AUTO_INCREMENT PRIMARY KEY,
+    ID_DEMANDA INT NOT NULL,
+    ID_USUARIO INT NOT NULL,
+    TIPO_ALTERACAO VARCHAR(30) NOT NULL,
+    VALOR_ANTERIOR VARCHAR(200) NULL,
+    VALOR_NOVO VARCHAR(200) NULL,
+    DESCRICAO VARCHAR(500) NOT NULL,
+    DATA_HORA DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT FK_HISTORICO_DEMANDA FOREIGN KEY (ID_DEMANDA) REFERENCES DEMANDA(ID_DEMANDA),
+    CONSTRAINT FK_HISTORICO_USUARIO FOREIGN KEY (ID_USUARIO) REFERENCES USUARIO(ID_USUARIO),
+    CONSTRAINT CK_HISTORICO_TIPO CHECK (
+        TIPO_ALTERACAO IN (
+            'CRIACAO',
+            'STATUS',
+            'RESPONSAVEL',
+            'PRIORIDADE',
+            'PRAZO',
+            'EDICAO',
+            'CANCELAMENTO'
+        )
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =====================================================================
--- 4. CARGA DOS DOMINIOS (valores fixos; os ids sao usados pelos seeds)
+-- 3. VIEW DE LISTAGEM
 -- =====================================================================
-INSERT INTO PERFIL VALUES (1, 'Administrador',     'Acesso a todos os projetos, usuarios e demandas');
-INSERT INTO PERFIL VALUES (2, 'Líder de Projeto',  'Gerencia as demandas dos projetos aos quais esta vinculado');
-INSERT INTO PERFIL VALUES (3, 'Membro da Equipe',  'Executa as demandas atribuidas a ele');
 
-INSERT INTO TIPO_DEMANDA VALUES (1, 'Tarefa');
-INSERT INTO TIPO_DEMANDA VALUES (2, 'Defeito');
-INSERT INTO TIPO_DEMANDA VALUES (3, 'Melhoria');
-INSERT INTO TIPO_DEMANDA VALUES (4, 'Documentação');
-
-INSERT INTO PRIORIDADE VALUES (1, 'Crítica', 1);
-INSERT INTO PRIORIDADE VALUES (2, 'Alta',    2);
-INSERT INTO PRIORIDADE VALUES (3, 'Média',   3);
-INSERT INTO PRIORIDADE VALUES (4, 'Baixa',   4);
-
-INSERT INTO STATUS_DEMANDA VALUES (1, 'Aberta',        1, 'N');
-INSERT INTO STATUS_DEMANDA VALUES (2, 'Em andamento',  2, 'N');
-INSERT INTO STATUS_DEMANDA VALUES (3, 'Em revisão',    3, 'N');
-INSERT INTO STATUS_DEMANDA VALUES (4, 'Concluída',     4, 'S');
-INSERT INTO STATUS_DEMANDA VALUES (5, 'Cancelada',     5, 'S');
-
-COMMIT;
-
-
--- =====================================================================
--- 5. VIEW DE APOIO A LISTAGEM (junta os nomes de tipo, prioridade, status,
---    projeto e responsavel; usada pela API na listagem e no dashboard)
--- =====================================================================
 CREATE OR REPLACE VIEW VW_DEMANDA_LISTAGEM AS
-SELECT d.ID_DEMANDA,
-       d.TITULO,
-       d.DESCRICAO,
-       t.NOME           AS TIPO,
-       pr.NOME          AS PRIORIDADE,
-       pr.NIVEL         AS NIVEL_PRIORIDADE,
-       s.NOME           AS STATUS,
-       s.ORDEM          AS ORDEM_STATUS,
-       s.STATUS_FINAL,
-       p.ID_PROJETO,
-       p.NOME           AS PROJETO,
-       d.ID_RESPONSAVEL,
-       r.NOME           AS RESPONSAVEL,
-       d.ID_CRIADOR,
-       d.DATA_CRIACAO,
-       d.DATA_ATUALIZACAO,
-       d.PRAZO_FINALIZACAO
-  FROM DEMANDA d
-  JOIN TIPO_DEMANDA   t  ON t.ID_TIPO        = d.ID_TIPO
-  JOIN PRIORIDADE     pr ON pr.ID_PRIORIDADE = d.ID_PRIORIDADE
-  JOIN STATUS_DEMANDA s  ON s.ID_STATUS      = d.ID_STATUS
-  JOIN PROJETO        p  ON p.ID_PROJETO     = d.ID_PROJETO
-  LEFT JOIN USUARIO   r  ON r.ID_USUARIO     = d.ID_RESPONSAVEL;
+SELECT
+    d.ID_DEMANDA,
+    d.TITULO,
+    d.DESCRICAO,
+    d.ID_TIPO,
+    t.NOME AS TIPO,
+    d.ID_PRIORIDADE,
+    p.NOME AS PRIORIDADE,
+    p.NIVEL_PRIORIDADE,
+    d.ID_STATUS,
+    s.NOME AS STATUS,
+    s.ORDEM_STATUS,
+    s.STATUS_FINAL,
+    d.ID_PROJETO,
+    pr.NOME AS PROJETO,
+    d.ID_RESPONSAVEL,
+    u_resp.NOME AS RESPONSAVEL,
+    d.ID_CRIADOR,
+    u_cria.NOME AS CRIADOR,
+    d.DATA_CRIACAO,
+    d.DATA_ATUALIZACAO,
+    d.PRAZO_FINALIZACAO
+FROM DEMANDA d
+JOIN TIPO_DEMANDA t      ON t.ID_TIPO = d.ID_TIPO
+JOIN PRIORIDADE p        ON p.ID_PRIORIDADE = d.ID_PRIORIDADE
+JOIN STATUS_DEMANDA s    ON s.ID_STATUS = d.ID_STATUS
+JOIN PROJETO pr          ON pr.ID_PROJETO = d.ID_PROJETO
+JOIN USUARIO u_cria      ON u_cria.ID_USUARIO = d.ID_CRIADOR
+LEFT JOIN USUARIO u_resp ON u_resp.ID_USUARIO = d.ID_RESPONSAVEL;
+
+-- Valores fixos: os ids sao usados pela API (utils/permissoes.ts)
+INSERT INTO PERFIL (ID_PERFIL, NOME) VALUES
+(1, 'Administrador'),
+(2, 'Líder de Projeto'),
+(3, 'Membro da Equipe');
+
+INSERT INTO TIPO_DEMANDA (ID_TIPO, NOME) VALUES
+(1, 'Tarefa'),
+(2, 'Defeito'),
+(3, 'Melhoria'),
+(4, 'Documentação');
+
+INSERT INTO PRIORIDADE (ID_PRIORIDADE, NOME, NIVEL_PRIORIDADE) VALUES
+(1, 'Baixa', 4),
+(2, 'Média', 3),
+(3, 'Alta', 2),
+(4, 'Crítica', 1);
+
+INSERT INTO STATUS_DEMANDA (ID_STATUS, NOME, ORDEM_STATUS, STATUS_FINAL) VALUES
+(1, 'Aberta', 1, 'N'),
+(2, 'Em andamento', 2, 'N'),
+(3, 'Em revisão', 3, 'N'),
+(4, 'Concluída', 4, 'S'),
+(5, 'Cancelada', 5, 'S');

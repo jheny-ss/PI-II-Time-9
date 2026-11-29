@@ -1,6 +1,6 @@
 <!--
 Autor: Arthur Peripolli da Silva
-Tela: Dashboard
+Tela: Dashboard (Indicadores, Navegação, Busca, Filtros com tags e Ordenação)
 -->
 
 <!DOCTYPE html>
@@ -23,7 +23,7 @@ Tela: Dashboard
 
     <nav class="container d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
         <div class="d-flex gap-2">
-            <a href="formulario-demanda.html" class="btn btn-success rounded-pill fw-bold">Nova Demanda</a>
+            <a href="formulario-demanda.html" id="btnNovaDemanda" class="btn custom-btn-verde rounded-pill fw-bold" hidden>Nova Demanda</a>
             <a href="listagem-demandas.html" class="btn btn-secondary rounded-pill fw-bold">Listagem de Demandas</a>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -36,33 +36,133 @@ Tela: Dashboard
         <!-- Alerta de erro da API (exibido na tela caso a requisição falhe) -->
         <div id="erroApi" class="alert alert-danger d-none" role="alert"></div>
 
-        <!-- Seção: Formulário e Busca (Validação Reunião 3 + filtro rápido nos cards) -->
-        <section id="formulario" class="mb-5">
-            <form id="formBusca" class="row align-items-end">
-                <div class="col-12 col-md-8 mb-3">
+        <!-- Seção: Busca, Ordenação e Botão de Filtros -->
+        <section id="formulario" class="mb-4">
+            <form id="formBusca" class="row g-2 align-items-end">
+                <div class="col-12 col-md-5">
                     <label for="inputBusca" class="form-label text-white fw-bold">
                         Buscar Demanda no Dashboard
                     </label>
                     <input type="text" id="inputBusca" class="form-control rounded-pill" placeholder="Digite um título ou descrição">
+                </div>
+
+                <div class="col-12 col-sm-6 col-md-3">
+                    <label for="selectOrdenacao" class="form-label text-white fw-bold">
+                        Ordenar por
+                    </label>
+                    <select id="selectOrdenacao" class="form-select rounded-pill">
+                        <option value="padrao">Padrão</option>
+                        <option value="prioridade">Prioridade (Crítica → Baixa)</option>
+                        <option value="dataCriacao">Data de Criação (Mais recente)</option>
+                        <option value="prazoFinalizacao">Prazo de Finalização (Mais próximo)</option>
+                        <option value="status">Status (Fluxo)</option>
+                    </select>
+                </div>
+
+                <div class="col-12 col-sm-6 col-md-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-success w-100 rounded-pill fw-bold">Buscar</button>
+                    <button type="button" id="btnFiltros" class="btn btn-outline-light w-100 rounded-pill fw-bold">
+                        Filtros
+                    </button>
+                </div>
+
+                <div class="col-12">
                     <div id="erroBusca" class="text-danger mt-1 d-none">
                         <small>O campo de busca não pode estar vazio</small>
                     </div>
                 </div>
-                <div class="col-12 col-md-4 mb-3 d-flex gap-2">
-                    <button type="submit" class="btn btn-success w-100 rounded-pill fw-bold">Buscar</button>
-                    <button type="button" id="btnLimpar" class="btn btn-secondary w-100 rounded-pill fw-bold">Limpar</button>
-                </div>
             </form>
+
+            <!-- Painel recolhível de Filtros (escondido até clicar no botão "Filtros") -->
+            <div id="painelFiltros" class="card bg-secondary bg-opacity-25 border-secondary text-white mt-3 d-none">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h2 class="h6 mb-0 fw-bold">Selecione os filtros desejados</h2>
+                        <button type="button" id="btnLimparFiltros" class="btn btn-sm btn-outline-light rounded-pill">
+                            Limpar tudo
+                        </button>
+                    </div>
+
+                    <div class="row g-3">
+                        <!-- Coluna 1: Status -->
+                        <div class="col-12 col-md-4">
+                            <p class="fw-bold text-info mb-2 small text-uppercase">Status</p>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Aberta" data-grupo="status" id="stAberta">
+                                <label class="form-check-label" for="stAberta">Aberta</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Em andamento" data-grupo="status" id="stAndamento">
+                                <label class="form-check-label" for="stAndamento">Em andamento</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Em revisão" data-grupo="status" id="stRevisao">
+                                <label class="form-check-label" for="stRevisao">Em revisão</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Concluída" data-grupo="status" id="stConcluida">
+                                <label class="form-check-label" for="stConcluida">Concluída</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Cancelada" data-grupo="status" id="stCancelada">
+                                <label class="form-check-label" for="stCancelada">Cancelada</label>
+                            </div>
+                        </div>
+
+                        <!-- Coluna 2: Prioridade -->
+                        <div class="col-12 col-md-4">
+                            <p class="fw-bold text-info mb-2 small text-uppercase">Prioridade</p>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Crítica" data-grupo="prioridade" id="prCritica">
+                                <label class="form-check-label" for="prCritica">Crítica</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Alta" data-grupo="prioridade" id="prAlta">
+                                <label class="form-check-label" for="prAlta">Alta</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Média" data-grupo="prioridade" id="prMedia">
+                                <label class="form-check-label" for="prMedia">Média</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Baixa" data-grupo="prioridade" id="prBaixa">
+                                <label class="form-check-label" for="prBaixa">Baixa</label>
+                            </div>
+                        </div>
+
+                        <!-- Coluna 3: Tipo -->
+                        <div class="col-12 col-md-4">
+                            <p class="fw-bold text-info mb-2 small text-uppercase">Tipo</p>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Defeito" data-grupo="tipo" id="tpDefeito">
+                                <label class="form-check-label" for="tpDefeito">Defeito</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Tarefa" data-grupo="tipo" id="tpTarefa">
+                                <label class="form-check-label" for="tpTarefa">Tarefa</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Melhoria" data-grupo="tipo" id="tpMelhoria">
+                                <label class="form-check-label" for="tpMelhoria">Melhoria</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input filtro-check" type="checkbox" value="Documentação" data-grupo="tipo" id="tpDoc">
+                                <label class="form-check-label" for="tpDoc">Documentação</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </section>
 
         <!-- Seção: Resumo Principal e Status -->
         <section id="resumo" class="mb-5">
-            <h4 class="text-white mb-3">Resumo Geral e por Status</h4>
+            <h2 class="h4 text-white mb-3">Resumo Geral e por Status</h2>
             <div class="row">
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-mint">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Total</h6>
+                            <h3 class="h6 card-title fw-bold">Total</h3>
                             <p id="totalDemandas" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -70,7 +170,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-roxo">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Abertas</h6>
+                            <h3 class="h6 card-title fw-bold">Abertas</h3>
                             <p id="statusAberta" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -78,7 +178,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-mint">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Em Andamento</h6>
+                            <h3 class="h6 card-title fw-bold">Em Andamento</h3>
                             <p id="statusAndamento" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -86,7 +186,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-roxo">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Em Revisão</h6>
+                            <h3 class="h6 card-title fw-bold">Em Revisão</h3>
                             <p id="statusRevisao" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -94,7 +194,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-mint">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Concluídas</h6>
+                            <h3 class="h6 card-title fw-bold">Concluídas</h3>
                             <p id="statusConcluida" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -102,7 +202,7 @@ Tela: Dashboard
                 <div class="col-12 col-sm-6 col-md-4 col-lg-2 mb-3">
                     <div class="card text-center h-100 custom-card-roxo">
                         <div class="card-body">
-                            <h6 class="card-title fw-bold">Canceladas</h6>
+                            <h3 class="h6 card-title fw-bold">Canceladas</h3>
                             <p id="statusCancelada" class="card-text fs-2 mb-0">-</p>
                         </div>
                     </div>
@@ -114,7 +214,7 @@ Tela: Dashboard
                 <div class="col-12 col-md-6 mb-3">
                     <div class="card h-100 custom-card-mint">
                         <div class="card-body">
-                            <h5 class="card-title fw-bold">Por Prioridade</h5>
+                            <h3 class="h5 card-title fw-bold">Por Prioridade</h3>
                             <div class="d-flex justify-content-around text-center mt-3">
                                 <div><small class="fw-bold d-block">Crítica</small><span id="prioCritica" class="fs-4">-</span></div>
                                 <div><small class="fw-bold d-block">Alta</small><span id="prioAlta" class="fs-4">-</span></div>
@@ -127,7 +227,7 @@ Tela: Dashboard
                 <div class="col-12 col-md-6 mb-3">
                     <div class="card h-100 custom-card-roxo">
                         <div class="card-body">
-                            <h5 class="card-title fw-bold">Por Tipo</h5>
+                            <h3 class="h5 card-title fw-bold">Por Tipo</h3>
                             <div class="d-flex justify-content-around text-center mt-3">
                                 <div><small class="fw-bold d-block">Tarefa</small><span id="tipoTarefa" class="fs-4">-</span></div>
                                 <div><small class="fw-bold d-block">Defeito</small><span id="tipoDefeito" class="fs-4">-</span></div>
@@ -140,19 +240,35 @@ Tela: Dashboard
             </div>
         </section>
 
+        <!-- Barra de Chips/Tags dos Filtros Ativos (com botão X individual) -->
+        <section id="secaoChips" class="mb-4 d-none">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <small class="text-light fw-bold me-1">Filtros ativos:</small>
+                <div id="filtrosAtivos" class="d-flex flex-wrap gap-2"></div>
+            </div>
+        </section>
+
+        <!-- Seção: Demandas Filtradas (só aparece quando há busca ou filtros ativos) -->
+        <section id="secaoFiltradas" class="mb-5 d-none">
+            <h2 class="h4 text-white mb-3">
+                Demandas Filtradas (<span id="qtdFiltradas">0</span>)
+            </h2>
+            <div id="listaFiltradas" class="row"></div>
+        </section>
+
         <!-- Seção: Demandas Críticas em Aberto -->
         <section id="secaoCriticas" class="mb-5">
-            <h4 class="text-white mb-3">
+            <h2 class="h4 text-white mb-3">
                 Demandas Críticas em Aberto (<span id="qtdCriticasAberto">0</span>)
-            </h4>
+            </h2>
             <div id="listaCriticas" class="row"></div>
         </section>
 
         <!-- Seção: Demandas Próximas do Prazo -->
         <section id="secaoPrazo" class="mb-5">
-            <h4 class="text-white mb-3">
+            <h2 class="h4 text-white mb-3">
                 Demandas Próximas do Prazo (7 dias ou vencidas) (<span id="qtdProximasPrazo">0</span>)
-            </h4>
+            </h2>
             <div id="listaPrazo" class="row"></div>
         </section>
     </main>

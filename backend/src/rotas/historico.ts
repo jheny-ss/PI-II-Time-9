@@ -1,15 +1,17 @@
 /*
 Autor: Arthur Peripolli da Silva
-Descrição: Registro automático e consulta do histórico de alterações das demandas (item 2.2.7)
+Descrição: Registro automático e consulta do histórico de alterações das demandas (item 2.2.7) com validação de vínculo de projeto.
 */
 
 import { Router, Request, Response } from 'express';
+import { PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { getConn } from '../db.js';
 import { autenticar } from '../middlewares/autenticar.js';
+import { usuarioTemAcessoProjeto } from '../middlewares/autorizar.js';
 
 const router = Router();
 
-// Valores exatos permitidos pela constraint CK_HISTORICO_TIPO no Oracle
+// Valores exatos permitidos pela constraint CK_HISTORICO_TIPO no MySQL
 export type TipoAlteracao =
     | 'CRIACAO'
     | 'STATUS'
@@ -24,7 +26,7 @@ function lerId(valor: string): number | null {
     return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-// Garante que textos grandes não estourem o tamanho da coluna VARCHAR2 no Oracle
+// Garante que textos grandes não estourem o tamanho da coluna VARCHAR no MySQL
 function limitarTexto(valor: string | null | undefined, max: number): string | null {
     if (valor === null || valor === undefined || valor === '') return null;
     return valor.length > max ? valor.slice(0, max - 3) + '...' : valor;
@@ -50,11 +52,11 @@ export async function registrarHistorico(
 
     try {
         // Busca o nome de quem realizou a ação para montar a frase legível
-        const resUsuario = await conn.execute<{ NOME: string }>(
-            `SELECT NOME FROM USUARIO WHERE ID_USUARIO = :idUsuario`,
-            { idUsuario }
+        const [resUsuario] = await conn.execute<RowDataPacket[]>(
+            `SELECT NOME FROM USUARIO WHERE ID_USUARIO = ?`,
+            [idUsuario]
         );
-        const nomeUsuario = resUsuario.rows?.[0]?.NOME ?? `Usuário #${idUsuario}`;
+        const nomeUsuario = (resUsuario[0]?.NOME as string | undefined) ?? `Usuário #${idUsuario}`;
 
         // Monta a descrição no formato do Documento de Visão (item 2.2.7)
         let descricao = '';
@@ -86,29 +88,27 @@ export async function registrarHistorico(
                 break;
         }
 
-        await conn.execute(
+        await conn.execute<ResultSetHeader>(
             `INSERT INTO HISTORICO_ALTERACAO (
                 ID_DEMANDA, ID_USUARIO, TIPO_ALTERACAO, VALOR_ANTERIOR, VALOR_NOVO, DESCRICAO
             ) VALUES (
-                :idDemanda, :idUsuario, :tipoAlteracao, :valorAnterior, :valorNovo, :descricao
+                ?, ?, ?, ?, ?, ?
             )`,
-            {
+            [
                 idDemanda,
                 idUsuario,
                 tipoAlteracao,
-                valorAnterior: limitarTexto(valorAnterior, 200),
-                valorNovo: limitarTexto(valorNovo, 200),
-                descricao: limitarTexto(descricao, 500) ?? 'Alteração registrada.'
-            },
-            { autoCommit: true }
+                limitarTexto(valorAnterior, 200),
+                limitarTexto(valorNovo, 200),
+                limitarTexto(descricao, 500) ?? 'Alteração registrada.'
+            ]
         );
     } finally {
-        await conn.close();
+        conn.release();
     }
 }
 
 // GET /demandas/:id/historico -> Lista o histórico de alterações de uma demanda
-// autenticar adicionado na Reunião 5: toda rota de leitura passou a exigir login
 router.get('/demandas/:id/historico', autenticar, async (req: Request<{ id: string }>, res: Response) => {
     const id = lerId(req.params.id);
 
@@ -117,47 +117,62 @@ router.get('/demandas/:id/historico', autenticar, async (req: Request<{ id: stri
         return;
     }
 
-    let conn;
+    let conn: PoolConnection | undefined;
 
     try {
         conn = await getConn();
 
-        // Confere se a demanda existe
-        const resDemanda = await conn.execute(
-            `SELECT ID_DEMANDA FROM DEMANDA WHERE ID_DEMANDA = :id`,
-            { id }
+        // Confere se a demanda existe e obtém o projeto vinculado
+        const [resDemanda] = await conn.execute<RowDataPacket[]>(
+            `SELECT ID_DEMANDA, ID_PROJETO FROM DEMANDA WHERE ID_DEMANDA = ?`,
+            [id]
         );
 
-        if (!resDemanda.rows || resDemanda.rows.length === 0) {
+        if (resDemanda.length === 0) {
             res.status(404).json({ erro: 'Demanda não encontrada.' });
             return;
         }
 
-        // Busca os registros do histórico com o nome do usuário responsável pela alteração
-        const resHistorico = await conn.execute(`
-            SELECT
-                h.ID_HISTORICO AS "id",
-                h.ID_DEMANDA AS "demandaId",
-                h.ID_USUARIO AS "usuarioId",
-                u.NOME AS "usuarioNome",
-                h.TIPO_ALTERACAO AS "tipoAlteracao",
-                h.VALOR_ANTERIOR AS "valorAnterior",
-                h.VALOR_NOVO AS "valorNovo",
-                h.DESCRICAO AS "descricao",
-                TO_CHAR(h.DATA_HORA, 'YYYY-MM-DD"T"HH24:MI:SS') AS "dataHora"
-            FROM HISTORICO_ALTERACAO h
-            JOIN USUARIO u ON u.ID_USUARIO = h.ID_USUARIO
-            WHERE h.ID_DEMANDA = :id
-            ORDER BY h.DATA_HORA ASC, h.ID_HISTORICO ASC
-        `, { id });
+        const possuiAcesso = await usuarioTemAcessoProjeto(
+            conn,
+            req.usuario!.idUsuario,
+            req.usuario!.idPerfil,
+            Number(resDemanda[0].ID_PROJETO)
+        );
 
-        res.status(200).json(resHistorico.rows ?? []);
+        if (!possuiAcesso) {
+            res.status(403).json({
+                erro: 'Permissão negada: você não está vinculado ao projeto desta demanda.'
+            });
+            return;
+        }
+
+        // Busca os registros do histórico com o nome do usuário responsável pela alteração
+        const [resHistorico] = await conn.execute<RowDataPacket[]>(
+            `SELECT
+                h.ID_HISTORICO AS \`id\`,
+                h.ID_DEMANDA AS \`demandaId\`,
+                h.ID_USUARIO AS \`usuarioId\`,
+                u.NOME AS \`usuarioNome\`,
+                h.TIPO_ALTERACAO AS \`tipoAlteracao\`,
+                h.VALOR_ANTERIOR AS \`valorAnterior\`,
+                h.VALOR_NOVO AS \`valorNovo\`,
+                h.DESCRICAO AS \`descricao\`,
+                DATE_FORMAT(h.DATA_HORA, '%Y-%m-%dT%H:%i:%s') AS \`dataHora\`
+               FROM HISTORICO_ALTERACAO h
+               JOIN USUARIO u ON u.ID_USUARIO = h.ID_USUARIO
+              WHERE h.ID_DEMANDA = ?
+              ORDER BY h.DATA_HORA ASC, h.ID_HISTORICO ASC`,
+            [id]
+        );
+
+        res.status(200).json(resHistorico);
     } catch (error) {
         console.error('Erro ao consultar histórico:', error);
         res.status(500).json({ erro: 'Não foi possível carregar o histórico da demanda.' });
     } finally {
         if (conn) {
-            await conn.close();
+            conn.release();
         }
     }
 });

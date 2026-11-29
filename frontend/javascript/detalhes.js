@@ -1,12 +1,16 @@
 /*
 Autor: Eduardo Zinetti Betini
-Tela: Detalhes de Demanda (integração com a API - Reunião 5)
+Tela: Detalhes de Demanda (detalhes, transições de status, comentários e histórico)
 */
 
 const API_URL = "http://localhost:3000";
 const id = new URLSearchParams(window.location.search).get("id");
 
 const mensagemErro = document.getElementById("mensagemErro");
+const mensagemSucesso = document.getElementById("mensagemSucesso");
+const secaoAcoes = document.getElementById("secaoAcoes");
+const grupoBotoesAcao = document.getElementById("grupoBotoesAcao");
+
 const campoTitulo = document.getElementById("campoTitulo");
 const campoStatus = document.getElementById("campoStatus");
 const campoPrioridade = document.getElementById("campoPrioridade");
@@ -18,6 +22,7 @@ const campoDataCriacao = document.getElementById("campoDataCriacao");
 const campoDataAtualizacao = document.getElementById("campoDataAtualizacao");
 const campoPrazo = document.getElementById("campoPrazo");
 
+const listaHistorico = document.getElementById("listaHistorico");
 const listaComentarios = document.getElementById("listaComentarios");
 const formComentario = document.getElementById("formComentario");
 const campoNovoComentario = document.getElementById("campoNovoComentario");
@@ -29,17 +34,119 @@ function escaparHtml(texto) {
     return div.innerHTML;
 }
 
-function formatarData(iso) {
-    return iso ? new Date(iso).toLocaleDateString("pt-BR") : "-";
+function formatarData(valor) {
+    if (!valor) return "-";
+    if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+        const [ano, mes, dia] = valor.split("-");
+        return `${dia}/${mes}/${ano}`;
+    }
+    return new Date(valor).toLocaleDateString("pt-BR");
 }
 
 function mostrarErro(mensagem) {
+    mensagemSucesso.hidden = true;
     mensagemErro.textContent = mensagem;
     mensagemErro.hidden = false;
 }
 
+function mostrarSucesso(mensagem) {
+    mensagemErro.hidden = true;
+    mensagemSucesso.textContent = mensagem;
+    mensagemSucesso.hidden = false;
+}
+
 function cabecalhoAutenticado() {
     return { "Authorization": `Bearer ${tokenSessao()}` };
+}
+
+function estiloBotaoStatus(novoStatus) {
+    switch (novoStatus) {
+        case "Concluída":
+            return "btn btn-success fw-bold";
+        case "Cancelada":
+            return "btn btn-danger fw-bold";
+        default:
+            return "btn btn-primary fw-bold";
+    }
+}
+
+function rotuloBotaoStatus(novoStatus) {
+    switch (novoStatus) {
+        case "Em andamento":
+            return "Mover para Em andamento";
+        case "Em revisão":
+            return "Enviar para Em revisão";
+        case "Concluída":
+            return "Concluir Demanda";
+        case "Cancelada":
+            return "Cancelar Demanda";
+        default:
+            return novoStatus;
+    }
+}
+
+function renderizarAcoes(demanda) {
+    const usuario = usuarioLogado();
+    const transicoes = obterTransicoesPermitidas(usuario, demanda);
+    const statusFinal = demanda.status === "Concluída" || demanda.status === "Cancelada";
+    const podeEditar = podeGerenciarAtribuicao(usuario) && !statusFinal;
+
+    grupoBotoesAcao.innerHTML = "";
+
+    if (podeEditar) {
+        const linkEditar = document.createElement("a");
+        linkEditar.href = `formulario-demanda.html?id=${demanda.id}`;
+        linkEditar.className = "btn btn-outline-light fw-bold";
+        linkEditar.textContent = "Editar Demanda";
+        grupoBotoesAcao.appendChild(linkEditar);
+    }
+
+    transicoes.forEach((novoStatus) => {
+        const botao = document.createElement("button");
+        botao.type = "button";
+        botao.className = estiloBotaoStatus(novoStatus);
+        botao.textContent = rotuloBotaoStatus(novoStatus);
+        botao.addEventListener("click", () => alterarStatusDemanda(novoStatus));
+        grupoBotoesAcao.appendChild(botao);
+    });
+
+    secaoAcoes.hidden = grupoBotoesAcao.children.length === 0;
+}
+
+async function alterarStatusDemanda(novoStatus) {
+    if (novoStatus === "Cancelada") {
+        const confirmado = window.confirm("Tem certeza que deseja cancelar esta demanda? Esta ação não poderá ser desfeita.");
+        if (!confirmado) return;
+    }
+
+    const botoes = grupoBotoesAcao.querySelectorAll("button");
+    botoes.forEach((b) => { b.disabled = true; });
+
+    try {
+        const resposta = await fetch(`${API_URL}/demandas/${id}/status`, {
+            method: "PATCH",
+            headers: {
+                "Content-Type": "application/json",
+                ...cabecalhoAutenticado()
+            },
+            body: JSON.stringify({ status: novoStatus })
+        });
+        const dados = await resposta.json();
+
+        if (!resposta.ok) {
+            mostrarErro(dados.erro || "Não foi possível alterar o status da demanda.");
+            return;
+        }
+
+        mostrarSucesso(`Status atualizado para "${novoStatus}".`);
+        await carregarDemanda();
+        await carregarHistorico();
+    } catch (erro) {
+        console.error("Erro ao alterar status:", erro);
+        mostrarErro("Não foi possível conectar ao servidor para atualizar o status.");
+    } finally {
+        botoes.forEach((b) => { b.disabled = false; });
+    }
 }
 
 async function carregarDemanda() {
@@ -67,9 +174,42 @@ async function carregarDemanda() {
         campoDataCriacao.textContent = formatarData(demanda.dataCriacao);
         campoDataAtualizacao.textContent = formatarData(demanda.dataAtualizacao);
         campoPrazo.textContent = demanda.prazoFinalizacao ? formatarData(demanda.prazoFinalizacao) : "Sem prazo";
+
+        renderizarAcoes(demanda);
     } catch (erro) {
         console.error("Erro ao carregar demanda:", erro);
         mostrarErro("Não foi possível conectar ao servidor para carregar a demanda.");
+    }
+}
+
+async function carregarHistorico() {
+    if (!id) return;
+
+    try {
+        const resposta = await fetch(`${API_URL}/demandas/${id}/historico`, { headers: cabecalhoAutenticado() });
+        const historico = await resposta.json();
+
+        if (!resposta.ok) {
+            listaHistorico.innerHTML = `<li>${escaparHtml(historico.erro || "Não foi possível carregar o histórico.")}</li>`;
+            return;
+        }
+
+        listaHistorico.innerHTML = "";
+        if (historico.length === 0) {
+            listaHistorico.innerHTML = "<li>Nenhuma alteração registrada.</li>";
+            return;
+        }
+
+        historico.forEach((item) => {
+            const li = document.createElement("li");
+            li.innerHTML = `
+                <span class="autor-comentario">${escaparHtml(item.descricao)}</span>
+                <span class="data-comentario">${new Date(item.dataHora).toLocaleString("pt-BR")}</span>
+            `;
+            listaHistorico.appendChild(li);
+        });
+    } catch (erro) {
+        console.error("Erro ao carregar histórico:", erro);
     }
 }
 
@@ -146,4 +286,5 @@ formComentario.addEventListener("submit", async function (evento) {
 exigirLogin();
 montarBarraUsuario("nomeUsuarioLogado", "botaoSair");
 carregarDemanda();
+carregarHistorico();
 carregarComentarios();

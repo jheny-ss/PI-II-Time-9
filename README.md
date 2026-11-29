@@ -30,7 +30,7 @@ Renata Antonia Tadeu Arantes
 ## Tecnologias utilizadas
 
 - **Backend:** Node.js, TypeScript e Express
-- **Banco de dados:** Oracle Database
+- **Banco de dados:** MySQL (versão 8.0.16 ou superior)
 - **Autenticação:** JSON Web Token (JWT)
 - **Frontend:** HTML, CSS e JavaScript
 
@@ -91,13 +91,13 @@ Antes de iniciar, é necessário ter instalado:
 - Node.js
 - npm
 - Git
-- Oracle Database (ver nota abaixo sobre rodar via Docker)
+- MySQL Server (versão 8.0.16 ou superior — necessário para suporte às restrições `CHECK`)
 
-> **Oracle local via Docker:** como não há instalador nativo do Oracle para macOS (principalmente Apple Silicon), o time roda o banco localmente via Docker, usando a imagem `gvenzl/oracle-free:23-slim`:
+> **MySQL local via Docker (opcional):** caso prefira subir o banco em container em vez de instalar localmente, utilize a imagem oficial `mysql:8.0`:
 > ```bash
-> docker run -d --name oracle-pi2 -p 1521:1521 -e ORACLE_PASSWORD=SuaSenhaForte123 gvenzl/oracle-free:23-slim
+> docker run -d --name mysql-pi2 -p 3306:3306 -e MYSQL_ROOT_PASSWORD=SuaSenhaForte123 -e MYSQL_DATABASE=pi_ii_time_9 mysql:8.0
 > ```
-> Cada integrante sobe seu próprio container local, com sua própria senha, e roda os scripts de `banco/` nele. O serviço padrão dessa imagem é `FREEPDB1` (diferente do `XE` usado em outras distribuições do Oracle).
+> Cada integrante pode utilizar sua própria instância local (nativa ou via Docker) com sua própria senha e executar os scripts da pasta `banco/`.
 
 ### 1. Clonar o repositório
 
@@ -126,31 +126,36 @@ Crie um arquivo chamado `.env` dentro da pasta `backend`, no mesmo nível do arq
 Preencha com as seguintes variáveis:
 
 ```env
-# Conexão com o Oracle Database
-ORACLE_HOST=localhost
-ORACLE_PORT=1521
-ORACLE_SERVICE=FREEPDB1
-ORACLE_USER=seu_usuario
-ORACLE_PASSWORD=sua_senha
+# Conexão com o MySQL
+DB_HOST=localhost
+DB_PORT=3306
+DB_USER=seu_usuario
+DB_PASSWORD=sua_senha
+DB_NAME=pi_ii_time_9
 
 # Autenticação JWT
 JWT_SECRET=sua_chave_secreta
 
-# Schema do banco de dados (opcional)
-DB_SCHEMA=seu_schema
+# Schema/database específico (opcional)
+DB_SCHEMA=
 ```
+
+> **Dica para gerar o `JWT_SECRET`:** execute o comando abaixo no terminal para gerar uma chave aleatória segura e cole o resultado no `.env`:
+> ```bash
+> node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
+> ```
 
 #### Descrição das variáveis
 
 | Variável | Descrição |
 |---|---|
-| `ORACLE_HOST` | Endereço do servidor Oracle. |
-| `ORACLE_PORT` | Porta de conexão do Oracle, geralmente 1521. |
-| `ORACLE_SERVICE` | Nome do serviço do banco de dados. |
-| `ORACLE_USER` | Usuário utilizado para conectar ao Oracle. |
-| `ORACLE_PASSWORD` | Senha do usuário do banco de dados. |
+| `DB_HOST` | Endereço do servidor MySQL. |
+| `DB_PORT` | Porta de conexão do MySQL, geralmente `3306`. |
+| `DB_USER` | Usuário utilizado para conectar ao MySQL. |
+| `DB_PASSWORD` | Senha do usuário do banco de dados. |
+| `DB_NAME` | Nome do banco de dados da aplicação (`pi_ii_time_9`). |
 | `JWT_SECRET` | Chave secreta utilizada para assinar e validar os tokens JWT. |
-| `DB_SCHEMA` | Schema onde estão as tabelas. Opcional quando as tabelas pertencem ao próprio usuário conectado. |
+| `DB_SCHEMA` | Prefixo de schema/database opcional para consultas de autenticação. |
 
 **Importante:**
 
@@ -162,17 +167,32 @@ DB_SCHEMA=seu_schema
 
 ### 4. Preparar o banco de dados
 
-Os scripts SQL estão disponíveis na pasta `banco`.
+Os scripts SQL estão na pasta `banco`. Execute **todos, nesta ordem**, no MySQL Workbench (ou outro cliente MySQL).
+No Workbench, abra cada arquivo e use o botão ⚡ **"Execute the selected portion of the script or everything"** (`Ctrl+Shift+Enter`), sem nenhum trecho selecionado, para rodar o arquivo inteiro.
 
-Execute os arquivos respeitando a seguinte ordem:
+1. `01_schema.sql` — **apaga e recria** o banco `pi_ii_time_9`: tabelas, view `VW_DEMANDA_LISTAGEM` e valores fixos (perfis, tipos, prioridades e status).
+2. `02_seed_usuarios.sql` — usuários dos três perfis.
+3. `03_seed_projetos.sql` — projetos.
+4. `04_seed_projeto_usuario.sql` — vínculos entre usuários e projetos (precisa dos passos 2 e 3; sem ele, Líder e Membro não enxergam nenhuma demanda).
+5. `05_seed_demandas.sql` — 16 demandas de teste, cobrindo todos os status, prioridades, tipos, atrasadas e prazos próximos.
+6. `06_seed_historico.sql` — histórico de alterações das demandas de teste.
+7. `07_seed_comentarios.sql` — comentários das demandas de teste.
 
-1. `01_schema.sql` — criação das tabelas e estruturas do banco.
-2. `02_seed_usuarios.sql` — inserção dos usuários iniciais.
-3. `03_seed_projetos.sql` — inserção dos projetos.
-4. `04_seed_demandas.sql` — inserção das demandas.
-5. `05_seed_comentarios.sql` — inserção dos comentários.
+Cada script termina com um `SELECT` de conferência que mostra o que foi inserido.
+Para voltar o banco ao estado inicial (por exemplo, antes da banca), basta executar os 7 scripts novamente a partir do `01`.
 
-A execução deve ser realizada no schema utilizado pela aplicação.
+### Usuários para teste
+
+| Perfil | E-mail | Senha |
+|---|---|---|
+| Administrador | ana.lima@sistema.com | Admin@123 |
+| Líder de Projeto | carlos.souza@sistema.com | Lider@123 |
+| Líder de Projeto | mariana.ribeiro@sistema.com | Lider@123 |
+| Membro da Equipe | pedro.alves@sistema.com | Membro@123 |
+| Membro da Equipe | juliana.martins@sistema.com | Membro@123 |
+| Membro da Equipe | rafael.costa@sistema.com | Membro@123 |
+
+As senhas ficam guardadas no banco apenas como hash bcrypt.
 
 ### 5. Iniciar o servidor
 
@@ -263,8 +283,10 @@ PI-II-Time-9/
 │   ├── 01_schema.sql
 │   ├── 02_seed_usuarios.sql
 │   ├── 03_seed_projetos.sql
-│   ├── 04_seed_demandas.sql
-│   └── 05_seed_comentarios.sql
+│   ├── 04_seed_projeto_usuario.sql
+│   ├── 05_seed_demandas.sql
+|   ├── 06_seed_historico.sql 
+│   └── 07_seed_comentarios.sql
 │
 └── README.md
 ```
@@ -285,4 +307,3 @@ O projeto utiliza o padrão Conventional Commits para padronizar as mensagens de
 | `test` | Adiciona, modifica ou corrige testes. |
 | `chore` | Realiza tarefas de manutenção, configuração ou organização. |
 | `build` | Altera configurações relacionadas à compilação ou dependências. |
-

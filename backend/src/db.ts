@@ -1,41 +1,34 @@
-/*
-Autor: Eduardo Zinetti Betini
-*/
-
-import oracledb from 'oracledb';
 import 'dotenv/config';
+import mysql from 'mysql2/promise';
 
-const {
-    ORACLE_HOST, ORACLE_PORT, ORACLE_SERVICE,
-    ORACLE_USER, ORACLE_PASSWORD
-} = process.env;
+export const pool = mysql.createPool({
+    host: process.env.DB_HOST || 'localhost',
+    port: Number(process.env.DB_PORT) || 3306,
+    database: process.env.DB_NAME || 'pi_ii_time_9',
+    user: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    charset: 'utf8mb4',
+    dateStrings: ['DATE'],
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0
+});
 
-const connectString = `${ORACLE_HOST}:${ORACLE_PORT}/${ORACLE_SERVICE}`;
-
-oracledb.outFormat = oracledb.OUT_FORMAT_OBJECT;
-
-/*cria a pool de conexões quando o server sobe*/
 export async function initPool() {
-    await oracledb.createPool({
-        user: ORACLE_USER,
-        password: ORACLE_PASSWORD,
-        connectString,
-        poolMin: 1,
-        poolMax: 10,
-        poolIncrement: 1
-    });
-}
+    const connection = await pool.getConnection();
 
-/*pega uma conexão emprestada do pool, cada rota vai chamar essa função*/
-export async function getConn() {
-    return oracledb.getPool().getConnection();
-}
-
-/*fecha o pool todo -> ctrl+c*/ 
-export async function closePool() {
     try {
-        await oracledb.getPool().close(10);
-    } catch {
-        /* pool pode não existir, só ignorar */
+        await connection.ping();
+        console.log('Conectado ao MySQL com sucesso!');
+    } finally {
+        connection.release();
     }
+}
+
+export async function getConn() {
+    return pool.getConnection();
+}
+
+export async function closePool() {
+    await pool.end();
 }

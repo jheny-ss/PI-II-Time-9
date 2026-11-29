@@ -1,25 +1,17 @@
 -- =====================================================================
---  SISTEMA DE ACOMPANHAMENTO DE DEMANDAS DE DESENVOLVIMENTO
---  Projeto Integrador 2 - PUC-Campinas 2026
---  Autor: Eduardo Zinetti Betini
+-- SISTEMA DE ACOMPANHAMENTO DE DEMANDAS DE DESENVOLVIMENTO
+-- Projeto Integrador 2 - PUC-Campinas 2026
+-- Autor: Eduardo Zinetti Betini
 --
---  Carga inicial dos projetos (mesmos projetos do dados.json da API).
---  Rodar depois de 01_schema.sql e 02_seed_usuarios.sql.
---
---  PROJETO nao depende de nenhuma outra tabela, entao aqui e INSERT
---  direto - sem precisar buscar id de outra tabela como nos outros seeds.
+-- Projetos.
 -- =====================================================================
 
-INSERT INTO PROJETO (NOME, DESCRICAO) VALUES
-  ('Portal do Cliente', 'Portal web para acompanhamento de pedidos e atendimento ao cliente.');
+USE pi_ii_time_9;
+SET NAMES utf8mb4;
 
-INSERT INTO PROJETO (NOME, DESCRICAO) VALUES
-  ('Aplicativo Mobile de Vendas', 'Aplicativo para a equipe comercial registrar pedidos em campo.');
+INSERT INTO PROJETO (NOME, DESCRICAO, ATIVO) VALUES
+('Portal do Cliente', 'Sistema web para autoatendimento e acompanhamento de chamados.', 'S'),
+('Aplicativo Mobile de Vendas', 'Aplicativo para força de vendas externa com sincronização offline.', 'S'),
+('Migração de Infraestrutura', 'Migração dos bancos de dados legados e serviços para MySQL 8.', 'S');
 
-INSERT INTO PROJETO (NOME, DESCRICAO) VALUES
-  ('Migração de Infraestrutura', 'Migração dos servidores internos para a nuvem.');
-
-COMMIT;
-
--- deve listar 3 projetos.
-SELECT ID_PROJETO, NOME FROM PROJETO ORDER BY ID_PROJETO;
+SELECT ID_PROJETO, NOME, ATIVO FROM PROJETO ORDER BY ID_PROJETO;
