@@ -8,8 +8,8 @@ import { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { getConn } from '../db.js';
 import { PERFIS } from '../utils/permissoes.js';
 
-/**
- * Middleware genérico que restringe a rota aos perfis informados.
+/*
+ Middleware genérico que restringe a rota aos perfis informados.
  */
 export function autorizar(...perfisPermitidos: number[]) {
     return (req: Request, res: Response, next: NextFunction): void => {
@@ -31,9 +31,9 @@ export function autorizar(...perfisPermitidos: number[]) {
     };
 }
 
-/**
- * Verifica se o usuário tem acesso ao projeto informado.
- * Administrador acessa qualquer projeto; Líder e Membro precisam estar ativos em PROJETO_USUARIO.
+/*
+ Verifica se o usuário tem acesso ao projeto informado.
+ Administrador acessa qualquer projeto; Líder e Membro precisam estar ativos em PROJETO_USUARIO.
  */
 export async function usuarioTemAcessoProjeto(
     conn: PoolConnection,
@@ -57,11 +57,11 @@ export async function usuarioTemAcessoProjeto(
     return vinculoRows.length > 0;
 }
 
-/**
- * Middleware específico para rotas de edição/atribuição de demanda:
- * - Bloqueia Membro da Equipe;
- * - Bloqueia alterações em demandas já Concluídas ou Canceladas;
- * - Exige vínculo ativo do Líder de Projeto com o projeto da demanda.
+/*
+Middleware específico para rotas de edição/atribuição de demanda:
+ - Bloqueia Membro da Equipe;
+ - Bloqueia alterações em demandas já Concluídas ou Canceladas;
+ - Exige vínculo ativo do Líder de Projeto com o projeto da demanda.
  */
 export async function verificarPermissaoEdicao(
     req: Request,
