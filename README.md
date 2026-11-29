@@ -167,15 +167,32 @@ DB_SCHEMA=
 
 ### 4. Preparar o banco de dados
 
-Os scripts SQL estão disponíveis na pasta `banco`.
+Os scripts SQL estão na pasta `banco`. Execute **todos, nesta ordem**, no MySQL Workbench (ou outro cliente MySQL).
+No Workbench, abra cada arquivo e use o botão ⚡ **"Execute the selected portion of the script or everything"** (`Ctrl+Shift+Enter`), sem nenhum trecho selecionado, para rodar o arquivo inteiro.
 
-Execute os arquivos no banco `pi_ii_time_9` (via MySQL Workbench, DBeaver, CLI ou extensão do VS Code) respeitando a seguinte ordem:
+1. `01_schema.sql` — **apaga e recria** o banco `pi_ii_time_9`: tabelas, view `VW_DEMANDA_LISTAGEM` e valores fixos (perfis, tipos, prioridades e status).
+2. `02_seed_usuarios.sql` — usuários dos três perfis.
+3. `03_seed_projetos.sql` — projetos.
+4. `04_seed_projeto_usuario.sql` — vínculos entre usuários e projetos (precisa dos passos 2 e 3; sem ele, Líder e Membro não enxergam nenhuma demanda).
+5. `05_seed_demandas.sql` — 16 demandas de teste, cobrindo todos os status, prioridades, tipos, atrasadas e prazos próximos.
+6. `06_seed_historico.sql` — histórico de alterações das demandas de teste.
+7. `07_seed_comentarios.sql` — comentários das demandas de teste.
 
-1. `01_schema.sql` — criação do banco (`pi_ii_time_9`), tabelas, constraints, índices e view (`VW_DEMANDA_LISTAGEM`).
-2. `02_seed_usuarios.sql` — inserção dos usuários iniciais.
-3. `03_seed_projetos.sql` — inserção dos projetos.
-4. `04_seed_demandas.sql` — inserção das demandas.
-5. `05_seed_comentarios.sql` — inserção dos comentários.
+Cada script termina com um `SELECT` de conferência que mostra o que foi inserido.
+Para voltar o banco ao estado inicial (por exemplo, antes da banca), basta executar os 7 scripts novamente a partir do `01`.
+
+### Usuários para teste
+
+| Perfil | E-mail | Senha |
+|---|---|---|
+| Administrador | ana.lima@sistema.com | Admin@123 |
+| Líder de Projeto | carlos.souza@sistema.com | Lider@123 |
+| Líder de Projeto | mariana.ribeiro@sistema.com | Lider@123 |
+| Membro da Equipe | pedro.alves@sistema.com | Membro@123 |
+| Membro da Equipe | juliana.martins@sistema.com | Membro@123 |
+| Membro da Equipe | rafael.costa@sistema.com | Membro@123 |
+
+As senhas ficam guardadas no banco apenas como hash bcrypt.
 
 ### 5. Iniciar o servidor
 
@@ -266,8 +283,10 @@ PI-II-Time-9/
 │   ├── 01_schema.sql
 │   ├── 02_seed_usuarios.sql
 │   ├── 03_seed_projetos.sql
-│   ├── 04_seed_demandas.sql
-│   └── 05_seed_comentarios.sql
+│   ├── 04_seed_projeto_usuario.sql
+│   ├── 05_seed_demandas.sql
+|   ├── 06_seed_historico.sql 
+│   └── 07_seed_comentarios.sql
 │
 └── README.md
 ```
