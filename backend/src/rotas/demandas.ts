@@ -31,14 +31,18 @@ function dataValida(str: string): boolean {
     return data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === dia;
 }
 
+// agrupa todas as rotas de demanda; é importado e "plugado" no Express dentro de index.ts
 const router = Router();
 
 // POST /demandas: cria uma nova demanda (Administrador e Líder de Projeto)
 router.post(
     '/demandas',
+    // middlewares rodam em ordem antes da função da rota: autenticar confere o token,
+    // autorizar confere se o perfil tem permissão pra criar demanda
     autenticar,
     autorizar(PERFIS.ADMINISTRADOR, PERFIS.LIDER_PROJETO),
     async (req: Request, res: Response) => {
+        // corpo da requisição (JSON enviado pelo front); "?? {}" evita erro se vier vazio/nulo
         const corpo = req.body ?? {};
         const { titulo, descricao, tipo, prioridade, projetoId, responsavelId, prazoFinalizacao } = corpo;
 
@@ -73,6 +77,7 @@ router.post(
             }
         }
 
+        // 400 = Bad Request: algo que o cliente enviou está errado/faltando
         if (erros.length > 0) {
             res.status(400).json({ erro: erros.join(' ') });
             return;
@@ -91,6 +96,7 @@ router.post(
                 const mensagem = erroFeriado instanceof ErroConsultaFeriado
                     ? erroFeriado.message
                     : 'Não foi possível verificar feriados nacionais agora. Tente novamente.';
+                // 502 = Bad Gateway: o erro foi num serviço externo (API de feriados), não no que o cliente enviou
                 res.status(502).json({ erro: mensagem });
                 return;
             }
@@ -98,6 +104,7 @@ router.post(
 
         let conn: PoolConnection | undefined;
         try {
+            // pega uma conexão emprestada do pool (definido em db.ts)
             conn = await getConn();
 
             // confere se o projeto informado existe e está ativo
@@ -110,6 +117,8 @@ router.post(
                 return;
             }
 
+            // req.usuario foi preenchido pelo middleware "autenticar"; o "!" diz pro TypeScript
+            // que ele sempre existe aqui (a rota já passou pela autenticação antes de chegar nesse ponto)
             // Líder de Projeto só pode criar demandas nos projetos aos quais está vinculado
             const possuiAcesso = await usuarioTemAcessoProjeto(
                 conn,
@@ -117,6 +126,7 @@ router.post(
                 req.usuario!.idPerfil,
                 Number(projetoId)
             );
+            // 403 = Forbidden: o usuário está autenticado, mas não tem permissão pra essa ação específica
             if (!possuiAcesso) {
                 res.status(403).json({ erro: 'Permissão negada: você não está vinculado a este projeto.' });
                 return;
@@ -163,6 +173,7 @@ router.post(
                 ]
             );
 
+            // insertId: id gerado automaticamente pelo MySQL pra essa linha nova
             const novoId = insercao.insertId;
 
             // registra no histórico que a demanda foi criada
@@ -174,18 +185,23 @@ router.post(
                 [novoId]
             );
 
+            // 201 = Created: convenção REST pra quando a requisição cria um recurso novo
             res.status(201).json(resultado[0]);
         } catch (erro) {
+            // pega qualquer erro inesperado (ex: banco fora do ar) que não foi tratado acima
             console.error(erro);
             res.status(500).json({ erro: 'Erro ao criar demanda.' });
         } finally {
+            // devolve a conexão pro pool mesmo se deu erro, por isso está no finally
             if (conn) conn.release();
         }
     }
 );
 
 // PUT /demandas/:id: edição de título, descrição e tipo (Administrador e Líder vinculado)
+// PUT por convenção substitui o recurso; aqui ele cobre só os 3 campos "básicos" (não mexe em status/prazo/responsável)
 router.put('/demandas/:id', autenticar, verificarPermissaoEdicao, async (req: Request, res: Response) => {
+    // :id na rota vira req.params.id (sempre string); Number(...) converte pra número
     const id = Number(req.params.id);
     const corpo = req.body ?? {};
     const { titulo, descricao, tipo } = corpo;
@@ -216,6 +232,7 @@ router.put('/demandas/:id', autenticar, verificarPermissaoEdicao, async (req: Re
             [id]
         );
 
+        // 404 = Not Found: não existe demanda com esse id
         if (demandaAtualRows.length === 0) {
             res.status(404).json({ erro: 'Demanda não encontrada.' });
             return;
@@ -254,6 +271,7 @@ router.put('/demandas/:id', autenticar, verificarPermissaoEdicao, async (req: Re
 });
 
 // PATCH /demandas/:id/atribuicao: altera responsável, prioridade e/ou prazo
+// PATCH por convenção altera só uma parte do recurso; por isso os 3 campos aqui são todos opcionais
 router.patch(
     '/demandas/:id/atribuicao',
     autenticar,
@@ -417,6 +435,8 @@ router.patch(
 );
 
 // PATCH /demandas/:id/status: altera status da demanda (inclui cancelamento lógico)
+// não usa "autorizar" com perfis fixos porque a regra de quem pode mudar pra qual status
+// depende do status atual e de quem é o responsável (ver podeAlterarStatus em permissoes.ts)
 router.patch('/demandas/:id/status', autenticar, async (req: Request, res: Response) => {
     const id = Number(req.params.id);
 
