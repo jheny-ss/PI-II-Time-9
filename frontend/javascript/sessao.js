@@ -9,11 +9,13 @@ const PERFIS_ID = {
     MEMBRO_EQUIPE: 3
 };
 
+// lê do sessionStorage os dados do usuário que fez login (nome, perfil, id); null se não estiver logado
 function usuarioLogado() {
     const bruto = sessionStorage.getItem("usuario");
     return bruto ? JSON.parse(bruto) : null;
 }
 
+// token JWT salvo no login, enviado em toda chamada à API
 function tokenSessao() {
     return sessionStorage.getItem("token");
 }
@@ -64,11 +66,13 @@ function obterTransicoesPermitidas(usuario, demanda) {
     return [];
 }
 
+// apaga a sessão e manda o usuário de volta pro login
 function sair() {
     sessionStorage.clear();
     window.location.href = "login.html";
 }
 
+// preenche o nome do usuário logado na barra de navegação e liga o botão Sair
 function montarBarraUsuario(idElementoNome, idBotaoSair) {
     const usuario = usuarioLogado();
     const elementoNome = document.getElementById(idElementoNome);

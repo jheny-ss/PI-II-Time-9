@@ -1,5 +1,8 @@
 /*
 Autor: Eduardo Zinetti Betini
+Dados de exemplo usados antes da API ter banco de dados de verdade.
+Não é mais importado por nenhuma rota (o backend hoje busca tudo no MySQL);
+fica só como referência de como eram os 16 casos de teste originais.
 */
 
 import type { TipoDemanda, Prioridade, StatusDemanda } from './banco.js';

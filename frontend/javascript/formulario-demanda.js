@@ -1,6 +1,6 @@
 /*
-    Autor: Eduardo Zinetti Betini
-    Tela: Cadastro/Edição de Demanda
+Autor: Eduardo Zinetti Betini
+Tela: Cadastro/Edição de Demanda
 */
 
 const campoTitulo = document.getElementById("titulo");
@@ -36,36 +36,44 @@ const campoDataAtualizacaoReal = document.getElementById("dataAtualizacaoReal");
 
 const formulario = document.querySelector(".form-demanda");
 
+// escreve a mensagem de erro embaixo do campo
 function mostrarErro(elementoErro, mensagem) {
     elementoErro.textContent = mensagem;
 }
 
+// apaga a mensagem de erro do campo
 function limparErro(elementoErro) {
     elementoErro.textContent = "";
 }
 
+// título é obrigatório: só não pode ficar vazio
 function validarTitulo(valor) {
     return valor.trim() !== "";
 }
 
+// descrição é obrigatória: só não pode ficar vazia
 function validarDescricao(valor) {
     return valor.trim() !== "";
 }
 
+// confere se o tipo escolhido é uma das opções válidas do select
 function validarTipo(valor) {
     const tiposValidos = ["tarefa", "bug", "melhoria", "documentacao"];
     return tiposValidos.includes(valor);
 }
 
+// confere se a prioridade escolhida é uma das opções válidas do select
 function validarPrioridade(valor) {
     const prioridadesValidas = ["critica", "alta", "media", "baixa"];
     return prioridadesValidas.includes(valor);
 }
 
+// projeto é obrigatório: precisa ter selecionado algum
 function validarProjeto(valor) {
     return valor !== "";
 }
 
+// responsável é opcional ("nao_atribuido" conta como válido); se preenchido, tem que ser um id numérico
 function validarResponsavel(valor) {
     if (valor === "" || valor === "nao_atribuido") {
         return true;
@@ -79,6 +87,7 @@ function validarPrazo(valor) {
     return /^\d{4}-\d{2}-\d{2}$/.test(valor);
 }
 
+// confere se a data do prazo já passou (comparando só o dia, sem hora)
 function ehDataPassada(valor) {
     if (!valor) return false;
     const hoje = new Date();
@@ -146,6 +155,7 @@ campoPrazo.addEventListener("input", function () {
     }
 });
 
+// junta todas as validações: só libera o botão Salvar se tudo estiver certo
 function formularioValido() {
     const prazoEditavel = !campoPrazo.disabled;
 
@@ -163,6 +173,7 @@ function formularioValido() {
     );
 }
 
+// habilita ou desabilita o botão Salvar conforme o resultado da validação
 function atualizarBotaoSalvar() {
     botaoSalvar.disabled = !formularioValido();
 }
@@ -180,6 +191,7 @@ atualizarBotaoSalvar();
 const API_URL = "http://localhost:3000";
 const mensagemServidor = document.getElementById("mensagem-servidor");
 
+// traduz o valor interno do select (ex: "bug") pro nome que a API espera (ex: "Defeito")
 const MAPA_TIPO = {
     tarefa: "Tarefa",
     bug: "Defeito",
@@ -194,9 +206,11 @@ const MAPA_PRIORIDADE = {
     baixa: "Baixa"
 };
 
+// faz o caminho inverso: pega o nome que vem da API e acha o valor do select
 const MAPA_TIPO_REVERSO = Object.fromEntries(Object.entries(MAPA_TIPO).map(([k, v]) => [v, k]));
 const MAPA_PRIORIDADE_REVERSO = Object.fromEntries(Object.entries(MAPA_PRIORIDADE).map(([k, v]) => [v, k]));
 
+// se a URL tiver "?id=", a tela entra em modo edição; senão, é cadastro novo
 const idEdicao = new URLSearchParams(window.location.search).get("id");
 
 if (botaoCancelar) {
@@ -205,6 +219,7 @@ if (botaoCancelar) {
     });
 }
 
+// exibe uma mensagem de sucesso ou erro vinda da API, logo acima dos botões
 function mostrarMensagemServidor(mensagem, tipo) {
     mensagemServidor.textContent = mensagem;
     mensagemServidor.hidden = false;
@@ -216,6 +231,7 @@ function esconderMensagemServidor() {
     mensagemServidor.textContent = "";
 }
 
+// busca a lista de projetos e de usuários na API e preenche os selects correspondentes
 async function carregarListasReais() {
     try {
         const cabecalhos = { "Authorization": `Bearer ${tokenSessao()}` };
@@ -249,6 +265,7 @@ async function carregarListasReais() {
     }
 }
 
+// se a tela estiver em modo edição, busca a demanda na API e preenche o formulário com os dados dela
 async function carregarDemandaParaEdicao() {
     if (!idEdicao) {
         return;
@@ -285,6 +302,7 @@ async function carregarDemandaParaEdicao() {
         campoDataCriacaoReal.textContent = new Date(demanda.dataCriacao).toLocaleDateString("pt-BR");
         campoDataAtualizacaoReal.textContent = new Date(demanda.dataAtualizacao).toLocaleDateString("pt-BR");
 
+        // demanda já finalizada não pode mais ser editada por aqui
         if (demanda.status === "Concluída" || demanda.status === "Cancelada") {
             mostrarMensagemServidor("Demandas concluídas ou canceladas não podem ser editadas.", "erro");
             botaoSalvar.disabled = true;
@@ -298,6 +316,7 @@ async function carregarDemandaParaEdicao() {
     }
 }
 
+// envia o PUT que atualiza só título, descrição e tipo
 async function salvarEdicaoBasica(token) {
     const resposta = await fetch(`${API_URL}/demandas/${idEdicao}`, {
         method: "PUT",
@@ -315,6 +334,7 @@ async function salvarEdicaoBasica(token) {
     return { ok: resposta.ok, dados: await resposta.json() };
 }
 
+// envia o PATCH que atualiza responsável, prioridade e prazo
 async function salvarAtribuicao(token) {
     const responsavelSelecionado = campoResponsavel.value;
     const responsavelId = (responsavelSelecionado && responsavelSelecionado !== "nao_atribuido")
@@ -337,6 +357,7 @@ async function salvarAtribuicao(token) {
     return { ok: resposta.ok, dados: await resposta.json() };
 }
 
+// envia o POST que cria uma demanda nova
 async function salvarCriacao(token) {
     const responsavelSelecionado = campoResponsavel.value;
     const responsavelId = (responsavelSelecionado && responsavelSelecionado !== "nao_atribuido")
@@ -374,6 +395,8 @@ async function salvarCriacao(token) {
     atualizarBotaoSalvar();
 }
 
+// ao enviar o formulário: se for edição, salva em duas etapas (dados básicos + atribuição);
+// se for cadastro novo, salva tudo de uma vez
 formulario.addEventListener("submit", async function (evento) {
     evento.preventDefault();
     esconderMensagemServidor();

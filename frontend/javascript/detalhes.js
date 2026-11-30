@@ -28,12 +28,14 @@ const formComentario = document.getElementById("formComentario");
 const campoNovoComentario = document.getElementById("campoNovoComentario");
 const erroComentario = document.getElementById("erroComentario");
 
+// escapa texto antes de jogar no innerHTML, pra evitar que um comentário com "<script>" seja executado
 function escaparHtml(texto) {
     const div = document.createElement("div");
     div.textContent = texto ?? "";
     return div.innerHTML;
 }
 
+// formata AAAA-MM-DD como DD/MM/AAAA; se vier data/hora completa, usa o formato padrão do navegador
 function formatarData(valor) {
     if (!valor) return "-";
     if (typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor)) {
@@ -43,22 +45,26 @@ function formatarData(valor) {
     return new Date(valor).toLocaleDateString("pt-BR");
 }
 
+// mostra uma mensagem de erro no topo da tela e esconde a de sucesso
 function mostrarErro(mensagem) {
     mensagemSucesso.hidden = true;
     mensagemErro.textContent = mensagem;
     mensagemErro.hidden = false;
 }
 
+// mostra uma mensagem de sucesso no topo da tela e esconde a de erro
 function mostrarSucesso(mensagem) {
     mensagemErro.hidden = true;
     mensagemSucesso.textContent = mensagem;
     mensagemSucesso.hidden = false;
 }
 
+// monta o cabeçalho com o token, usado em toda chamada autenticada à API
 function cabecalhoAutenticado() {
     return { "Authorization": `Bearer ${tokenSessao()}` };
 }
 
+// escolhe a cor do botão de acordo com o status que ele leva a demanda (verde=concluir, vermelho=cancelar)
 function estiloBotaoStatus(novoStatus) {
     switch (novoStatus) {
         case "Concluída":
@@ -70,6 +76,7 @@ function estiloBotaoStatus(novoStatus) {
     }
 }
 
+// escolhe o texto do botão de acordo com o status de destino
 function rotuloBotaoStatus(novoStatus) {
     switch (novoStatus) {
         case "Em andamento":
@@ -85,6 +92,7 @@ function rotuloBotaoStatus(novoStatus) {
     }
 }
 
+// monta os botões de ação (Editar e as transições de status) conforme o perfil do usuário e o status atual
 function renderizarAcoes(demanda) {
     const usuario = usuarioLogado();
     const transicoes = obterTransicoesPermitidas(usuario, demanda);
@@ -113,6 +121,7 @@ function renderizarAcoes(demanda) {
     secaoAcoes.hidden = grupoBotoesAcao.children.length === 0;
 }
 
+// chama o PATCH de status; se for cancelamento, pede confirmação antes (ação não pode ser desfeita)
 async function alterarStatusDemanda(novoStatus) {
     if (novoStatus === "Cancelada") {
         const confirmado = window.confirm("Tem certeza que deseja cancelar esta demanda? Esta ação não poderá ser desfeita.");
@@ -149,6 +158,7 @@ async function alterarStatusDemanda(novoStatus) {
     }
 }
 
+// busca a demanda na API e preenche todos os campos da tela, inclusive os botões de ação
 async function carregarDemanda() {
     if (!id) {
         mostrarErro("Nenhuma demanda informada na URL (use detalhes-tela.html?id=NUMERO).");
@@ -182,6 +192,7 @@ async function carregarDemanda() {
     }
 }
 
+// busca o histórico de alterações da demanda (GET /demandas/:id/historico) e lista na tela
 async function carregarHistorico() {
     if (!id) return;
 
@@ -213,6 +224,7 @@ async function carregarHistorico() {
     }
 }
 
+// monta o <li> de um comentário (autor, data e texto), já escapando o texto
 function montarComentario(comentario) {
     const item = document.createElement("li");
     item.innerHTML = `
@@ -223,6 +235,7 @@ function montarComentario(comentario) {
     return item;
 }
 
+// busca os comentários da demanda (GET /demandas/:id/comentarios) e lista na tela
 async function carregarComentarios() {
     if (!id) return;
 
@@ -246,6 +259,7 @@ async function carregarComentarios() {
     }
 }
 
+// ao enviar um novo comentário: valida que não está vazio e envia via POST
 formComentario.addEventListener("submit", async function (evento) {
     evento.preventDefault();
     erroComentario.hidden = true;
