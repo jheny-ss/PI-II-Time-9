@@ -1,5 +1,8 @@
 /*
 Autor: Eduardo Zinetti Betini
+Funções auxiliares usadas pelos dados de exemplo (dados/demandas.ts) pra gerar
+datas relativas a "hoje", sem precisar escrever datas fixas no código.
+Hoje não é mais chamado por nenhuma rota, já que o backend usa o MySQL.
 */
 
 const DIA_MS = 24 * 60 * 60 * 1000;

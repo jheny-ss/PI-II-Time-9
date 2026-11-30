@@ -23,6 +23,7 @@ import {
 import { registrarHistorico } from './historico.js';
 import { verificarFeriado, ErroConsultaFeriado } from '../servicos/feriados.js';
 
+// confere se a string é uma data real no formato AAAA-MM-DD (rejeita, por exemplo, 31/02)
 function dataValida(str: string): boolean {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
     const [ano, mes, dia] = str.split('-').map(Number);
@@ -43,12 +44,14 @@ router.post(
 
         const erros: string[] = [];
 
+        // confere se os campos obrigatórios foram preenchidos
         if (typeof titulo !== 'string' || titulo.trim() === '') erros.push('O campo "título" é obrigatório.');
         if (typeof descricao !== 'string' || descricao.trim() === '') erros.push('O campo "descrição" é obrigatório.');
         if (typeof tipo !== 'string' || tipo.trim() === '') erros.push('O campo "tipo" é obrigatório.');
         if (typeof prioridade !== 'string' || prioridade.trim() === '') erros.push('O campo "prioridade" é obrigatório.');
         if (projetoId === undefined || projetoId === null) erros.push('O campo "projeto" é obrigatório.');
 
+        // confere se o tipo e a prioridade são valores que o sistema realmente aceita
         if (typeof tipo === 'string' && tipo.trim() !== '' && !TIPOS_DEMANDA.includes(tipo as any)) {
             erros.push(`Tipo inválido. Use um dos seguintes: ${TIPOS_DEMANDA.join(', ')}.`);
         }
@@ -57,6 +60,7 @@ router.post(
             erros.push(`Prioridade inválida. Use uma das seguintes: ${PRIORIDADES.join(', ')}.`);
         }
 
+        // confere se o prazo (quando informado) é uma data válida e não está no passado
         if (prazoFinalizacao !== undefined && prazoFinalizacao !== null && prazoFinalizacao !== '') {
             if (typeof prazoFinalizacao !== 'string' || !dataValida(prazoFinalizacao)) {
                 erros.push('Prazo de finalização inválido. Use o formato AAAA-MM-DD com uma data real.');
@@ -96,6 +100,7 @@ router.post(
         try {
             conn = await getConn();
 
+            // confere se o projeto informado existe e está ativo
             const [projetos] = await conn.execute<RowDataPacket[]>(
                 `SELECT ID_PROJETO FROM PROJETO WHERE ID_PROJETO = ? AND ATIVO = 'S'`,
                 [projetoId]
@@ -117,6 +122,7 @@ router.post(
                 return;
             }
 
+            // se veio um responsável, confere se ele existe, está ativo e pertence ao mesmo projeto
             if (responsavelId !== undefined && responsavelId !== null) {
                 const [responsaveis] = await conn.execute<RowDataPacket[]>(
                     `SELECT u.ID_USUARIO
@@ -134,6 +140,7 @@ router.post(
                 }
             }
 
+            // cria a demanda no banco (ID_STATUS fica com o valor padrão da tabela, que é "Aberta")
             const [insercao] = await conn.execute<ResultSetHeader>(
                 `INSERT INTO DEMANDA (
                     TITULO, DESCRICAO, ID_TIPO, ID_PRIORIDADE, ID_PROJETO,
@@ -158,8 +165,10 @@ router.post(
 
             const novoId = insercao.insertId;
 
+            // registra no histórico que a demanda foi criada
             await registrarHistorico(novoId, req.usuario!.idUsuario, 'CRIACAO', null, null);
 
+            // busca a demanda recém-criada já formatada pra devolver pro front
             const [resultado] = await conn.execute<RowDataPacket[]>(
                 `SELECT * FROM VW_DEMANDA_LISTAGEM WHERE ID_DEMANDA = ?`,
                 [novoId]
@@ -183,6 +192,7 @@ router.put('/demandas/:id', autenticar, verificarPermissaoEdicao, async (req: Re
 
     const erros: string[] = [];
 
+    // confere se os campos obrigatórios foram preenchidos
     if (typeof titulo !== 'string' || titulo.trim() === '') erros.push('O campo "título" é obrigatório.');
     if (typeof descricao !== 'string' || descricao.trim() === '') erros.push('O campo "descrição" é obrigatório.');
     if (typeof tipo !== 'string' || tipo.trim() === '') erros.push('O campo "tipo" é obrigatório.');
@@ -200,6 +210,7 @@ router.put('/demandas/:id', autenticar, verificarPermissaoEdicao, async (req: Re
     try {
         conn = await getConn();
 
+        // busca os dados atuais da demanda pra poder comparar com o que está mudando
         const [demandaAtualRows] = await conn.execute<RowDataPacket[]>(
             `SELECT TITULO, DESCRICAO, TIPO FROM VW_DEMANDA_LISTAGEM WHERE ID_DEMANDA = ?`,
             [id]
@@ -211,9 +222,11 @@ router.put('/demandas/:id', autenticar, verificarPermissaoEdicao, async (req: Re
         }
 
         const atual = demandaAtualRows[0];
+        // monta o texto de "antes" e "depois" que vai aparecer no histórico de alterações
         const resumoAntes = `${atual.TIPO}: ${atual.TITULO} (${atual.DESCRICAO})`;
         const resumoDepois = `${tipo}: ${titulo.trim()} (${descricao.trim()})`;
 
+        // atualiza os dados e marca a data de atualização como agora
         await conn.execute<ResultSetHeader>(
             `UPDATE DEMANDA
                 SET TITULO = ?,
@@ -250,6 +263,7 @@ router.patch(
         const corpo = req.body ?? {};
         const { responsavelId, prioridade, prazoFinalizacao } = corpo;
 
+        // exige que pelo menos um dos três campos tenha sido enviado
         if (responsavelId === undefined && prioridade === undefined && prazoFinalizacao === undefined) {
             res.status(400).json({ erro: 'Informe ao menos um campo: responsavelId, prioridade ou prazoFinalizacao.' });
             return;
@@ -265,6 +279,7 @@ router.patch(
             erros.push(`Prioridade inválida. Use uma das seguintes: ${PRIORIDADES.join(', ')}.`);
         }
 
+        // confere se o prazo (quando informado) é uma data válida e não está no passado
         if (prazoFinalizacao !== undefined && prazoFinalizacao !== null) {
             if (typeof prazoFinalizacao !== 'string' || !dataValida(prazoFinalizacao)) {
                 erros.push('Prazo de finalização inválido. Use o formato AAAA-MM-DD com uma data real.');
@@ -282,6 +297,7 @@ router.patch(
             return;
         }
 
+        // Regra 2.2.5: valida feriado nacional também ao reatribuir o prazo
         if (prazoFinalizacao !== undefined && prazoFinalizacao !== null) {
             try {
                 const ehFeriado = await verificarFeriado(prazoFinalizacao);
@@ -303,6 +319,7 @@ router.patch(
         try {
             conn = await getConn();
 
+            // busca os valores atuais pra comparar com os novos e montar o histórico
             const [atualRows] = await conn.execute<RowDataPacket[]>(
                 `SELECT d.ID_PROJETO, u.NOME AS RESPONSAVEL_NOME, p.NOME AS PRIORIDADE_NOME, d.PRAZO_FINALIZACAO
                    FROM DEMANDA d
@@ -324,6 +341,7 @@ router.patch(
                 PRAZO_FINALIZACAO: Date | string | null;
             };
 
+            // se veio um novo responsável, confere se ele pertence ao mesmo projeto da demanda
             let novoResponsavelNome: string | null = demandaAtual.RESPONSAVEL_NOME;
             if (responsavelId !== undefined && responsavelId !== null) {
                 const [responsaveis] = await conn.execute<RowDataPacket[]>(
@@ -345,6 +363,7 @@ router.patch(
                 novoResponsavelNome = null;
             }
 
+            // monta o UPDATE dinamicamente, só com os campos que realmente vieram no corpo da requisição
             const sets: string[] = ['DATA_ATUALIZACAO = NOW(6)'];
             const params: any[] = [];
 
@@ -368,6 +387,7 @@ router.patch(
                 params
             );
 
+            // registra cada mudança separadamente no histórico, só pros campos que mudaram
             if (responsavelId !== undefined) {
                 await registrarHistorico(id, req.usuario!.idUsuario, 'RESPONSAVEL', demandaAtual.RESPONSAVEL_NOME, novoResponsavelNome);
             }
@@ -405,6 +425,7 @@ router.patch('/demandas/:id/status', autenticar, async (req: Request, res: Respo
         return;
     }
 
+    // confere se o status enviado é um dos nomes de status que existem no sistema
     const { status } = req.body ?? {};
     if (typeof status !== 'string' || !(status in STATUS_ID_POR_NOME)) {
         res.status(400).json({
@@ -436,6 +457,7 @@ router.patch('/demandas/:id/status', autenticar, async (req: Request, res: Respo
         const statusAtualId = Number(demanda.ID_STATUS);
         const statusAtualNome = String(demanda.STATUS);
 
+        // confere se o usuário está vinculado ao projeto dessa demanda
         const possuiAcesso = await usuarioTemAcessoProjeto(
             conn,
             usuario.idUsuario,
@@ -450,6 +472,7 @@ router.patch('/demandas/:id/status', autenticar, async (req: Request, res: Respo
             return;
         }
 
+        // confere se esse perfil pode fazer essa transição de status específica (ex: Membro só avança as suas)
         const atribuidaAoUsuario = demanda.ID_RESPONSAVEL === usuario.idUsuario;
         const permitido = podeAlterarStatus(
             usuario.idPerfil,
@@ -473,6 +496,7 @@ router.patch('/demandas/:id/status', autenticar, async (req: Request, res: Respo
             [novoStatusId, id]
         );
 
+        // cancelar vira um tipo de histórico próprio (CANCELAMENTO), diferente de uma troca de status normal
         const tipoHistorico = novoStatusId === STATUS_DEMANDA.CANCELADA ? 'CANCELAMENTO' : 'STATUS';
         await registrarHistorico(
             id,

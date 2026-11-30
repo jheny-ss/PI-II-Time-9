@@ -18,6 +18,7 @@ router.get('/projetos', autenticar, async (req: Request, res: Response) => {
         conn = await getConn();
         const usuario = req.usuario!;
 
+        // Administrador enxerga todos os projetos ativos, sem filtro de vínculo
         if (usuario.idPerfil === PERFIS.ADMINISTRADOR) {
             const [rows] = await conn.execute<RowDataPacket[]>(
                 `SELECT ID_PROJETO, NOME, DESCRICAO FROM PROJETO WHERE ATIVO = 'S' ORDER BY NOME`
@@ -26,6 +27,7 @@ router.get('/projetos', autenticar, async (req: Request, res: Response) => {
             return;
         }
 
+        // Líder e Membro só veem os projetos em que estão vinculados ativamente (tabela PROJETO_USUARIO)
         const [rows] = await conn.execute<RowDataPacket[]>(
             `SELECT p.ID_PROJETO, p.NOME, p.DESCRICAO
                FROM PROJETO p

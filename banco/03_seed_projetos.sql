@@ -4,6 +4,7 @@
 -- Autor: Eduardo Zinetti Betini
 --
 -- Projetos.
+-- 3 projetos de exemplo, cada um usado pelas demandas de teste de uma área diferente.
 -- =====================================================================
 
 USE pi_ii_time_9;
