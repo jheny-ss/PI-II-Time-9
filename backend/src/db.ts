@@ -1,6 +1,6 @@
 
 /*
-    Autor: Todos
+    Autor: Eduardo Zinetti Betini
 
     Descrição:
     Módulo responsável por configurar e gerenciar a conexão
